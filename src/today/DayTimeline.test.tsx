@@ -47,6 +47,28 @@ describe("DayTimeline", () => {
     expect(within(rows[2]).getByRole("link")).toHaveAttribute("href", "/conversations/ratelimit?turn=d1");
     expect(rows[2]).toHaveTextContent("ledger-api on atlas");
   });
+
+  it("says since when work that began before the day has been going on", () => {
+    const before = T - 5 * 60 * MIN;
+    render(
+      <MemoryRouter>
+        <DayTimeline
+          weave={{
+            ...weave,
+            threads: [
+              {
+                ...weave.threads[0],
+                stitches: [{ ...weave.threads[0].stitches[0], start: T, continuedFrom: before }],
+              },
+            ],
+            knots: [{ ...weave.knots[0], since: before, continuedFrom: before }],
+          }}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/Since .* · Wants approval/)).toBeInTheDocument();
+    expect(screen.getByText(/Since .* · Routed to atlas/)).toBeInTheDocument();
+  });
 });
 
 describe("DayStrip", () => {

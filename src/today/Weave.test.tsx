@@ -1,12 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import type { Weave as WeaveModel } from "../lib/weave";
+import { tickStepHours } from "./axis";
 import { Weave } from "./Weave";
 
 const T = Date.parse("2026-10-08T09:00:00Z");
 const MIN = 60_000;
+const HOUR = 60 * MIN;
 
 const weave: WeaveModel = {
   start: T,
@@ -40,6 +42,58 @@ function renderWeave() {
   );
 }
 
+// jsdom measures everything as 0 wide, so give the wrapper a width the
+// ResizeObserver stand-in would have reported.
+const measuredWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+function setWidth(px: number) {
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => px });
+}
+afterEach(() => {
+  if (measuredWidth) Object.defineProperty(HTMLElement.prototype, "clientWidth", measuredWidth);
+  else delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+});
+
+function renderAt(width: number, model: WeaveModel = weave, opts: { isToday?: boolean; now?: number } = {}) {
+  setWidth(width);
+  return render(
+    <MemoryRouter>
+      <Weave weave={model} isToday={opts.isToday ?? false} now={opts.now ?? model.start + 6 * HOUR} />
+    </MemoryRouter>,
+  );
+}
+
+function tickX(el: Element): number {
+  const m = el.getAttribute("transform")?.match(/translate\((-?[\d.]+)/);
+  return m ? Number(m[1]) : NaN;
+}
+
+// A day's worth of axis, with one mark, for the label-density tests.
+const dayWide: WeaveModel = {
+  start: T,
+  end: T + 24 * HOUR,
+  lanes: [{ id: "w-ledger", label: "ledger-api", machine: "atlas" }],
+  threads: [
+    {
+      conversationId: "ratelimit",
+      title: "Add rate limiting",
+      stitches: [
+        { id: "a", conversationId: "ratelimit", dispatchId: "d1", laneId: "w-ledger", kind: "routed", start: T + 6 * HOUR, end: T + 6 * HOUR, label: "Routed to atlas" },
+      ],
+    },
+  ],
+  knots: [],
+  omitted: 0,
+};
+
+describe("tickStepHours", () => {
+  it("takes bigger steps as the axis shrinks, and never goes below an hour", () => {
+    expect(tickStepHours(1400, 24 * HOUR)).toBe(2);
+    expect(tickStepHours(486, 24 * HOUR)).toBe(6);
+    expect(tickStepHours(1400, 6 * HOUR)).toBe(1);
+    expect(tickStepHours(120, 24 * HOUR)).toBe(24);
+  });
+});
+
 describe("Weave", () => {
   it("is one tab stop, with arrows to move inside it", async () => {
     renderWeave();
@@ -61,5 +115,52 @@ describe("Weave", () => {
     await userEvent.tab();
     await userEvent.tab({ shift: true });
     expect(screen.getByRole("link", { name: /Failed: usage limit/ })).toHaveFocus();
+  });
+});
+
+describe("Weave hour labels", () => {
+  it("draws fewer ticks at a narrow width, spaced so labels never overlap", () => {
+    const { container } = renderAt(700, dayWide, { isToday: true, now: dayWide.start + 6 * HOUR });
+    const xs = [...container.querySelectorAll("[data-tick]")].map(tickX);
+    expect(xs.length).toBeGreaterThanOrEqual(3);
+    expect(xs.length).toBeLessThanOrEqual(6);
+    for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(80);
+  });
+
+  it("draws more ticks at a wide width, still spaced", () => {
+    const { container } = renderAt(1700, dayWide, { isToday: true, now: dayWide.start + 6 * HOUR });
+    const xs = [...container.querySelectorAll("[data-tick]")].map(tickX);
+    expect(xs.length).toBeGreaterThanOrEqual(10);
+    for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(80);
+  });
+
+  it.each([700, 1700])("puts the now label on its own row at %ipx, clear of the tick labels", (width) => {
+    const { container } = renderAt(width, dayWide, { isToday: true, now: dayWide.start + 6 * HOUR });
+    const now = container.querySelector("[data-now] text")!;
+    const tickLabels = [...container.querySelectorAll("[data-tick] text")];
+    expect(tickLabels.length).toBeGreaterThan(0);
+    for (const tick of tickLabels) {
+      expect(Math.abs(Number(now.getAttribute("y")) - Number(tick.getAttribute("y")))).toBeGreaterThanOrEqual(12);
+    }
+  });
+});
+
+describe("Weave continuing work", () => {
+  it("marks a turn and a wait that began before the day, and says since when", () => {
+    const before = T - 3 * HOUR;
+    const model: WeaveModel = {
+      ...dayWide,
+      threads: [
+        {
+          ...dayWide.threads[0],
+          stitches: [{ ...dayWide.threads[0].stitches[0], start: T, continuedFrom: before }],
+        },
+      ],
+      knots: [{ key: "offer:old", conversationId: "restart", laneId: "w-ledger", since: before, continuedFrom: before, label: "Wants approval" }],
+    };
+    const { container } = renderAt(1200, model);
+    expect(screen.getByRole("link", { name: /continuing since/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /waiting since/ })).toBeInTheDocument();
+    expect(container.textContent).toContain("↤");
   });
 });

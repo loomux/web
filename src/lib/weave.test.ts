@@ -162,6 +162,27 @@ describe("buildWeave", () => {
     expect(w.threads.map((t) => t.conversationId)).toEqual(["c4", "c3", "c2"]);
   });
 
+  it("marks work that began before the day as continuing, not starting at midnight", () => {
+    const started = day.start - 20 * 60_000; // 23:40 the day before
+    const waitingSince = day.start - 3 * 3_600_000; // 21:00 the day before
+    const w = buildWeave(
+      input({
+        summaries: [summary("spans", at(0, 10))],
+        eventsById: new Map([
+          ["spans", [ev("agent", "agent_turn", at(0, 10), { workspace_id: "w-ledger", duration_ms: at(0, 10) - started })]],
+        ]),
+        decisions: [{ key: "offer:old", kind: "offer", conversationId: "spans", since: iso(waitingSince), workspaceId: "w-ledger" }],
+      }),
+    );
+    const agent = w.threads[0].stitches.find((s) => s.kind === "agent")!;
+    expect(agent.start).toBe(day.start);
+    expect(agent.continuedFrom).toBe(started);
+    expect(agent.end).toBe(at(0, 10));
+    const knot = w.knots[0];
+    expect(knot.since).toBe(waitingSince);
+    expect(knot.continuedFrom).toBe(waitingSince);
+  });
+
   it("runs today's axis from the hour before the first stitch to now", () => {
     const w = buildWeave(
       input({

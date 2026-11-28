@@ -247,6 +247,10 @@ export interface Dispatch {
   // Raw server error text, and its stable class (registry.ErrorClass).
   error?: string;
   error_class?: string;
+  // false when the server says no agent turn started (a routing
+  // failure, or a message refused before sending, LOOM-319). Absent
+  // when it can't tell.
+  agent_turn_started?: boolean;
   // The offer this message answered (an Approve or Deny), if any. A retry
   // sends it again so the server refuses it once that offer has closed.
   confirmation_id?: string;
@@ -262,6 +266,7 @@ export interface DispatchUpdateEvent {
   reply?: string;
   error?: string;
   error_class?: string;
+  agent_turn_started?: boolean;
   updated_at: string;
 }
 
