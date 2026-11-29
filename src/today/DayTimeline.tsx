@@ -55,13 +55,23 @@ export function DayTimeline({ weave }: { weave: Weave }) {
     }
     return [...groups.entries()].map(([g, stitches]) => {
       const lead = stitches.reduce((a, b) => (WEIGHT[b.kind] >= WEIGHT[a.kind] ? b : a));
-      const continued = stitches.find((s) => s.continuedFrom !== undefined)?.continuedFrom;
+      const continuing = stitches.find((s) => s.continuedFrom !== undefined);
+      // The date belongs to the step that continues from before the day:
+      // on the lead it reads "Since …"; on another step (a turn that ran
+      // overnight and then failed) it says the turn began then, not that
+      // the failure did.
+      const summary =
+        continuing?.continuedFrom === undefined
+          ? lead.label
+          : continuing === lead
+            ? `Since ${when(continuing.continuedFrom)} · ${lead.label}`
+            : `${lead.label} · turn began ${when(continuing.continuedFrom)}`;
       return {
         key: `${t.conversationId}:${g}`,
         at: Math.max(...stitches.map((s) => s.end)),
         kind: lead.kind,
         title: t.title,
-        summary: continued !== undefined ? `Since ${when(continued)} · ${lead.label}` : lead.label,
+        summary,
         lane: laneById.get(lead.laneId),
         href: `/conversations/${t.conversationId}${lead.dispatchId ? `?turn=${lead.dispatchId}` : ""}`,
       };

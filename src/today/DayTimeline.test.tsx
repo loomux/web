@@ -69,6 +69,31 @@ describe("DayTimeline", () => {
     expect(screen.getByText(/Since .* · Wants approval/)).toBeInTheDocument();
     expect(screen.getByText(/Since .* · Routed to atlas/)).toBeInTheDocument();
   });
+
+  it("puts the date on the turn, not on today's failure, when only an earlier step continues", () => {
+    const before = T - 5 * 60 * MIN;
+    render(
+      <MemoryRouter>
+        <DayTimeline
+          weave={{
+            ...weave,
+            threads: [
+              {
+                ...weave.threads[0],
+                stitches: [
+                  { id: "x1", conversationId: "ratelimit", dispatchId: "d9", laneId: "w-ledger", kind: "agent", start: T, end: T + 30 * MIN, label: "Agent turn", continuedFrom: before },
+                  { id: "x2", conversationId: "ratelimit", dispatchId: "d9", laneId: "w-ledger", kind: "failed", start: T + 31 * MIN, end: T + 31 * MIN, label: "Failed: usage limit" },
+                ],
+              },
+            ],
+            knots: [],
+          }}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/Failed: usage limit · turn began /)).toBeInTheDocument();
+    expect(screen.queryByText(/Since .* · Failed/)).not.toBeInTheDocument();
+  });
 });
 
 describe("DayStrip", () => {

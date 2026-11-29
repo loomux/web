@@ -3,7 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { scaleTime } from "d3-scale";
 import { timeHour } from "d3-time";
 import type { Lane, Stitch, Weave as WeaveModel } from "../lib/weave";
-import { tickStepHours, widestLabelPx } from "./axis";
+import { fitTickLabels, tickAnchor, tickStepHours, widestLabelPx } from "./axis";
+import { useFontsVersion } from "./useFontsVersion";
 import { LEGEND } from "./legend";
 import { StitchGlyph, StitchMark } from "./StitchGlyph";
 
@@ -22,6 +23,7 @@ const AXIS_H = 40;
 const LANE_H = 38;
 const PAD_R = 18;
 const TICK_FONT_PX = 12;
+const NOW_FONT_PX = 11;
 
 function clock(t: number) {
   return new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -79,12 +81,36 @@ export function Weave({ weave, isToday, now }: { weave: WeaveModel; isToday: boo
   // The step comes from the widest label the axis could draw (every
   // whole hour in view, in this locale and the axis font), so a longer
   // locale label takes a bigger step instead of overlapping.
+  // Measured again once web fonts load: a fallback font can be narrower.
+  const fontsVersion = useFontsVersion();
   const labelPx = useMemo(() => {
     const labels = timeHour.range(new Date(weave.start), new Date(weave.end + 1)).map((t) => clock(t.getTime()));
     return widestLabelPx(labels.length ? labels : [clock(weave.start)], TICK_FONT_PX, fontFamily);
-  }, [weave.start, weave.end, fontFamily]);
+    // fontsVersion: remeasure in the loaded font.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [weave.start, weave.end, fontFamily, fontsVersion]);
   const hours = tickStepHours(width - LABEL_W - PAD_R, weave.end - weave.start, labelPx);
-  const ticks = x.ticks(timeHour.every(hours)!);
+  // The step spaces ticks by elapsed hours; the drawn boxes decide which
+  // labels fit (a repeated DST hour, or a span too tight for any step).
+  const axisLeft = LABEL_W;
+  const axisRight = width - PAD_R;
+  const candidates = x.ticks(timeHour.every(hours)!);
+  const ticks = fitTickLabels(
+    candidates.map((t) => x(t)),
+    labelPx,
+    axisLeft,
+    axisRight,
+  ).map((i) => candidates[i]);
+  // The now label is end-anchored on the now line; shifted right just
+  // enough that a long one never runs past the left edge.
+  const nowX = x(Math.min(now, weave.end));
+  const nowLabel = `now ${clock(now)}`;
+  const nowPx = useMemo(
+    () => widestLabelPx([nowLabel], NOW_FONT_PX, fontFamily, "800"),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [nowLabel, fontFamily, fontsVersion],
+  );
+  const nowShift = Math.max(0, nowPx + 2 - nowX);
   const clampTime = (t: number) => Math.max(weave.start, Math.min(weave.end, t));
 
   const titleOf = new Map(weave.threads.map((t) => [t.conversationId, t.title] as const));
@@ -168,7 +194,7 @@ export function Weave({ weave, isToday, now }: { weave: WeaveModel; isToday: boo
             <line y1={AXIS_H - 6} y2={height} stroke="var(--line)" strokeWidth="1" />
             <text
               y={AXIS_H - 12}
-              textAnchor={x(t) > width - PAD_R - 30 ? "end" : x(t) < LABEL_W + 30 ? "start" : "middle"}
+              textAnchor={tickAnchor(x(t), axisLeft, axisRight)}
               fontSize={TICK_FONT_PX}
               fill="var(--ink-3)"
               className="tabular-nums"
@@ -225,10 +251,10 @@ export function Weave({ weave, isToday, now }: { weave: WeaveModel; isToday: boo
         ))}
 
         {isToday && (
-          <g data-now transform={`translate(${x(Math.min(now, weave.end))},0)`}>
+          <g data-now transform={`translate(${nowX},0)`}>
             <line y1={AXIS_H - 4} y2={height} stroke="var(--ink)" strokeDasharray="3 3" strokeWidth="1.2" />
-            <text y={10} textAnchor="end" fontSize="11" fontWeight="800" fill="var(--ink)">
-              now {clock(now)}
+            <text x={nowShift} y={10} textAnchor="end" fontSize={NOW_FONT_PX} fontWeight="800" fill="var(--ink)">
+              {nowLabel}
             </text>
           </g>
         )}

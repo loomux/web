@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import type { Weave as WeaveModel } from "../lib/weave";
-import { estimateLabelPx, minTickGap, tickStepHours } from "./axis";
+import { dayBounds } from "../lib/weave";
+import { estimateLabelPx, fitTickLabels, minTickGap, tickAnchor, tickStepHours, widestLabelPx } from "./axis";
+import { useFontsVersion } from "./useFontsVersion";
 import { Weave } from "./Weave";
 
 const T = Date.parse("2026-10-08T09:00:00Z");
@@ -203,5 +205,115 @@ describe("Weave continuing work", () => {
     expect(screen.getByRole("link", { name: /continuing since/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /waiting since/ })).toBeInTheDocument();
     expect(container.textContent).toContain("↤");
+  });
+});
+
+describe("fitTickLabels", () => {
+  // Axis from 196 to 1682, labels 60px wide.
+  it("drops a tick whose label would touch the last kept one (a repeated DST hour)", () => {
+    expect(fitTickLabels([400, 460, 520, 640], 60, 196, 1682)).toEqual([0, 2, 3]);
+  });
+
+  it("keeps one of two edge labels that would overlap when even a 24-hour step is too tight", () => {
+    // Start-anchored at the left edge [196, 496], end-anchored at the right [242, 542].
+    expect(fitTickLabels([196, 542], 300, 196, 542)).toEqual([0]);
+    // Wide enough: both edge anchors fit.
+    expect(fitTickLabels([196, 1682], 300, 196, 1682)).toEqual([0, 1]);
+  });
+
+  it("anchors edge labels inward and the rest centred", () => {
+    expect(tickAnchor(200, 196, 1682)).toBe("start");
+    expect(tickAnchor(1680, 196, 1682)).toBe("end");
+    expect(tickAnchor(900, 196, 1682)).toBe("middle");
+  });
+});
+
+describe("widestLabelPx", () => {
+  it("measures digits at the tabular width and in the axis font, weight included", () => {
+    const seen: string[] = [];
+    const ctx = {
+      font: "",
+      measureText(text: string) {
+        seen.push(text);
+        return { width: text.length * 7 };
+      },
+    };
+    expect(widestLabelPx(["1:11 AM", "12:00 PM"], 12, "Atkinson", "800", ctx)).toBe(56);
+    expect(seen).toEqual(["0:00 AM", "00:00 PM"]);
+    expect(ctx.font).toBe("800 12px Atkinson");
+  });
+
+  it("falls back to the estimate when nothing can be measured", () => {
+    expect(widestLabelPx(["12:00 AM"], 12, "x", "normal", null)).toBeCloseTo(estimateLabelPx("12:00 AM", 12));
+  });
+});
+
+describe("useFontsVersion", () => {
+  afterEach(() => {
+    delete (document as { fonts?: unknown }).fonts;
+  });
+
+  it("changes when web fonts finish loading, so labels are measured again", async () => {
+    const target = new EventTarget();
+    let ready!: () => void;
+    Object.defineProperty(document, "fonts", {
+      configurable: true,
+      value: Object.assign(target, { ready: new Promise<void>((r) => (ready = r)) }),
+    });
+    const { result } = renderHook(() => useFontsVersion());
+    expect(result.current).toBe(0);
+    await act(async () => ready());
+    expect(result.current).toBe(1);
+    act(() => {
+      target.dispatchEvent(new Event("loadingdone"));
+    });
+    expect(result.current).toBe(2);
+  });
+});
+
+describe("Weave hour labels, edge cases", () => {
+  const was = process.env.TZ;
+  afterEach(() => {
+    vi.restoreAllMocks();
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
+  });
+
+  function overlaps(boxes: Array<[number, number]>) {
+    return boxes.some((b, i) => i > 0 && b[0] < boxes[i - 1][1]);
+  }
+
+  it("never overlaps on a fall-back day, whose 02:00 comes twice", () => {
+    process.env.TZ = "Europe/Berlin";
+    const day = dayBounds(new Date(2026, 9, 25));
+    expect((day.end - day.start) / HOUR).toBe(25);
+    const model: WeaveModel = { ...dayWide, start: day.start, end: day.end, threads: [] };
+    for (const width of [1100, 1300, 1700]) {
+      const { container, unmount } = renderAt(width, model);
+      const boxes = labelBoxes(container);
+      expect(boxes.length).toBeGreaterThan(1);
+      expect(overlaps(boxes)).toBe(false);
+      unmount();
+    }
+  });
+
+  it("never overlaps when even a 24-hour step is too tight for the labels", () => {
+    vi.spyOn(Date.prototype, "toLocaleTimeString").mockReturnValue("12:00 de la madrugada, hora de verano");
+    // A whole local day, so both midnights are ticks, anchored inward at each edge.
+    const day = dayBounds(new Date(2026, 9, 8));
+    const { container } = renderAt(560, { ...dayWide, start: day.start, end: day.end }, { isToday: false });
+    const boxes = labelBoxes(container);
+    expect(boxes.length).toBeGreaterThanOrEqual(1);
+    expect(overlaps(boxes)).toBe(false);
+  });
+
+  it("keeps a long now label inside the left edge", () => {
+    vi.spyOn(Date.prototype, "toLocaleTimeString").mockReturnValue("12:00 de la madrugada, hora de verano");
+    const model: WeaveModel = { ...dayWide, start: T, end: T + 30 * MIN };
+    const { container } = renderAt(700, model, { isToday: true, now: T });
+    const g = container.querySelector("[data-now]")!;
+    const text = g.querySelector("text")!;
+    const left = tickX(g) + Number(text.getAttribute("x")) - estimateLabelPx(text.textContent ?? "", 11);
+    expect(left).toBeGreaterThanOrEqual(0);
   });
 });

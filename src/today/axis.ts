@@ -50,15 +50,62 @@ function measureContext(): CanvasRenderingContext2D | null {
   }
 }
 
+// The parts of a 2D context widestLabelPx needs (a test can pass its own).
+export interface TextMeasurer {
+  font: string;
+  measureText(text: string): { width: number };
+}
+
 // widestLabelPx is the rendered width of the widest of labels in the
-// axis font, or an estimate where text can't be measured.
-export function widestLabelPx(labels: string[], fontPx: number, fontFamily = "sans-serif"): number {
-  const ctx = measureContext();
-  if (ctx) ctx.font = `${fontPx}px ${fontFamily || "sans-serif"}`;
+// axis font, or an estimate where text can't be measured. The axis draws
+// tabular figures, which all take one digit's advance; canvas can't set
+// font-variant-numeric, so digits are measured as "0" (the usual tabular
+// width) rather than as their narrower proportional shapes.
+export function widestLabelPx(
+  labels: string[],
+  fontPx: number,
+  fontFamily = "sans-serif",
+  fontWeight = "normal",
+  ctx: TextMeasurer | null = measureContext(),
+): number {
+  if (ctx) ctx.font = `${fontWeight} ${fontPx}px ${fontFamily || "sans-serif"}`;
   let widest = 0;
   for (const label of labels) {
-    const measured = ctx ? ctx.measureText(label).width : 0;
+    const measured = ctx ? ctx.measureText(label.replace(/\d/g, "0")).width : 0;
     widest = Math.max(widest, measured > 0 ? measured : estimateLabelPx(label, fontPx));
   }
   return widest;
+}
+
+export type Anchor = "start" | "middle" | "end";
+
+// tickAnchor is how a tick label sits on its tick: near either edge of the
+// axis it grows inward so it isn't cut off, elsewhere it's centred.
+export function tickAnchor(x: number, left: number, right: number): Anchor {
+  if (x > right - 30) return "end";
+  if (x < left + 30) return "start";
+  return "middle";
+}
+
+function labelBox(x: number, anchor: Anchor, w: number): [number, number] {
+  return anchor === "start" ? [x, x + w] : anchor === "end" ? [x - w, x] : [x - w / 2, x + w / 2];
+}
+
+// fitTickLabels keeps, left to right, each tick whose label box clears the
+// last kept one by LABEL_GAP, and returns the kept indices. The step
+// already spaces ticks, but not every case: a DST fall-back day repeats
+// an hour (two "02:00" ticks an elapsed hour apart), and when even a
+// 24-hour step is too tight both midnights would be drawn. Checking the
+// actual boxes covers those, so labels never overlap.
+export function fitTickLabels(xs: number[], labelPx: number, left: number, right: number): number[] {
+  const kept: number[] = [];
+  let lastEnd = -Infinity;
+  xs.forEach((x, i) => {
+    const [a, b] = labelBox(x, tickAnchor(x, left, right), labelPx);
+    if (kept.length === 0 || a >= lastEnd + LABEL_GAP) {
+      kept.push(i);
+      lastEnd = b;
+    }
+  });
+  return kept;
 }
