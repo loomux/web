@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { scaleTime } from "d3-scale";
 import { timeHour } from "d3-time";
 import type { Lane, Stitch, Weave as WeaveModel } from "../lib/weave";
-import { tickStepHours } from "./axis";
+import { tickStepHours, widestLabelPx } from "./axis";
 import { LEGEND } from "./legend";
 import { StitchGlyph, StitchMark } from "./StitchGlyph";
 
@@ -21,6 +21,7 @@ const LABEL_W = 196;
 const AXIS_H = 40;
 const LANE_H = 38;
 const PAD_R = 18;
+const TICK_FONT_PX = 12;
 
 function clock(t: number) {
   return new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -54,10 +55,13 @@ export function Weave({ weave, isToday, now }: { weave: WeaveModel; isToday: boo
   const [tip, setTip] = useState<{ x: number; y: number; text: string } | null>(null);
   const itemRefs = useRef(new Map<string, SVGGElement>());
   const [active, setActive] = useState<string | null>(null);
+  // The axis labels' font, read from the page so measured widths match.
+  const [fontFamily, setFontFamily] = useState("");
 
   useLayoutEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
+    setFontFamily(getComputedStyle(el).fontFamily);
     const measure = () => setWidth(Math.max(560, el.clientWidth));
     measure();
     if (typeof ResizeObserver === "undefined") return;
@@ -72,7 +76,14 @@ export function Weave({ weave, isToday, now }: { weave: WeaveModel; isToday: boo
   const laneName = (id: string) => weave.lanes.find((l) => l.id === id);
   const height = AXIS_H + weave.lanes.length * LANE_H + 6;
 
-  const hours = tickStepHours(width - LABEL_W - PAD_R, weave.end - weave.start);
+  // The step comes from the widest label the axis could draw (every
+  // whole hour in view, in this locale and the axis font), so a longer
+  // locale label takes a bigger step instead of overlapping.
+  const labelPx = useMemo(() => {
+    const labels = timeHour.range(new Date(weave.start), new Date(weave.end + 1)).map((t) => clock(t.getTime()));
+    return widestLabelPx(labels.length ? labels : [clock(weave.start)], TICK_FONT_PX, fontFamily);
+  }, [weave.start, weave.end, fontFamily]);
+  const hours = tickStepHours(width - LABEL_W - PAD_R, weave.end - weave.start, labelPx);
   const ticks = x.ticks(timeHour.every(hours)!);
   const clampTime = (t: number) => Math.max(weave.start, Math.min(weave.end, t));
 
@@ -158,7 +169,7 @@ export function Weave({ weave, isToday, now }: { weave: WeaveModel; isToday: boo
             <text
               y={AXIS_H - 12}
               textAnchor={x(t) > width - PAD_R - 30 ? "end" : x(t) < LABEL_W + 30 ? "start" : "middle"}
-              fontSize="12"
+              fontSize={TICK_FONT_PX}
               fill="var(--ink-3)"
               className="tabular-nums"
             >

@@ -247,9 +247,10 @@ export interface Dispatch {
   // Raw server error text, and its stable class (registry.ErrorClass).
   error?: string;
   error_class?: string;
-  // false when the server says no agent turn started (a routing
-  // failure, or a message refused before sending, LOOM-319). Absent
-  // when it can't tell.
+  // false only with error_class routing_failed (LOOM-319): this dispatch
+  // started no agent turn (the conversation may still have a session
+  // from an earlier one). Absent for every other outcome and from older
+  // servers, meaning "not known", never "true".
   agent_turn_started?: boolean;
   // The offer this message answered (an Approve or Deny), if any. A retry
   // sends it again so the server refuses it once that offer has closed.
@@ -266,6 +267,7 @@ export interface DispatchUpdateEvent {
   reply?: string;
   error?: string;
   error_class?: string;
+  // As on Dispatch: false only for routing_failed, absent otherwise.
   agent_turn_started?: boolean;
   updated_at: string;
 }

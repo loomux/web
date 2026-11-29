@@ -73,9 +73,13 @@ export interface Weave {
 export const DIRECT_LANE = "direct";
 const HOUR = 3_600_000;
 
+// dayBounds is the local calendar day of date: from its midnight to the
+// next one. A DST day is 23 or 25 hours long, so the end is the next
+// local midnight, not 24 elapsed hours after the start.
 export function dayBounds(date: Date): { start: number; end: number } {
   const start = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-  return { start, end: start + 24 * HOUR };
+  const end = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime();
+  return { start, end };
 }
 
 function formatDuration(ms: number): string {
@@ -250,8 +254,13 @@ export function buildWeave(input: WeaveInput): Weave {
 
   // The axis: from the hour before the first thing that happened (at
   // least the day's start) to now (today) or the hour after the last
-  // thing (a past day).
-  const times = [...threads.flatMap((t) => t.stitches.flatMap((s) => [s.start, s.end])), ...knots.map((k) => k.since)].filter(
+  // thing (a past day). A wait still open from before the day counts
+  // from the day's start, so the axis shows all of today's waiting
+  // instead of starting at the day's first event.
+  const times = [
+    ...threads.flatMap((t) => t.stitches.flatMap((s) => [s.start, s.end])),
+    ...knots.map((k) => Math.max(k.since, day.start)),
+  ].filter(
     (t) => t >= day.start && t < day.end,
   );
   const first = times.length ? Math.min(...times) : Math.min(now, day.end) - 4 * HOUR;

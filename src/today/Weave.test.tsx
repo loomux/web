@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import type { Weave as WeaveModel } from "../lib/weave";
-import { tickStepHours } from "./axis";
+import { estimateLabelPx, minTickGap, tickStepHours } from "./axis";
 import { Weave } from "./Weave";
 
 const T = Date.parse("2026-10-08T09:00:00Z");
@@ -91,6 +91,47 @@ describe("tickStepHours", () => {
     expect(tickStepHours(486, 24 * HOUR)).toBe(6);
     expect(tickStepHours(1400, 6 * HOUR)).toBe(1);
     expect(tickStepHours(120, 24 * HOUR)).toBe(24);
+  });
+
+  it("takes bigger steps for wider labels (a longer locale or font)", () => {
+    expect(tickStepHours(1400, 24 * HOUR, 60)).toBe(2);
+    expect(tickStepHours(1400, 24 * HOUR, 140)).toBe(4);
+    expect(minTickGap(60)).toBe(100);
+    expect(minTickGap(140)).toBe(220);
+  });
+});
+
+// The boxes the tick labels occupy, from each tick's x, its anchor and
+// the label's width (estimated as the component does under jsdom).
+function labelBoxes(container: HTMLElement): Array<[number, number]> {
+  return [...container.querySelectorAll("[data-tick]")]
+    .map((g) => {
+      const t = g.querySelector("text")!;
+      const x = tickX(g);
+      const w = estimateLabelPx(t.textContent ?? "", Number(t.getAttribute("font-size")));
+      const anchor = t.getAttribute("text-anchor");
+      return (anchor === "start" ? [x, x + w] : anchor === "end" ? [x - w, x] : [x - w / 2, x + w / 2]) as [number, number];
+    })
+    .sort((a, b) => a[0] - b[0]);
+}
+
+describe("Weave hour labels in a long locale", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([700, 1000, 1700])("never overlaps labels like '12:00 de la madrugada' at %ipx", (width) => {
+    vi.spyOn(Date.prototype, "toLocaleTimeString").mockReturnValue("12:00 de la madrugada");
+    const { container } = renderAt(width, dayWide, { isToday: true, now: dayWide.start + 6 * HOUR });
+    const boxes = labelBoxes(container);
+    expect(boxes.length).toBeGreaterThan(0);
+    for (let i = 1; i < boxes.length; i++) expect(boxes[i][0]).toBeGreaterThanOrEqual(boxes[i - 1][1]);
+  });
+
+  it("draws fewer ticks for long labels than for short ones at the same width", () => {
+    const short = labelBoxes(renderAt(1700, dayWide, { isToday: true, now: dayWide.start + 6 * HOUR }).container).length;
+    cleanup();
+    vi.spyOn(Date.prototype, "toLocaleTimeString").mockReturnValue("12:00 de la madrugada");
+    const long = labelBoxes(renderAt(1700, dayWide, { isToday: true, now: dayWide.start + 6 * HOUR }).container).length;
+    expect(long).toBeLessThan(short);
   });
 });
 

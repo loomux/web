@@ -183,6 +183,21 @@ describe("buildWeave", () => {
     expect(knot.continuedFrom).toBe(waitingSince);
   });
 
+  it("starts the axis at the day's start when a wait from before the day is still open, even with only late activity", () => {
+    const waitingSince = day.start - 5 * 3_600_000; // 19:00 the day before
+    const w = buildWeave(
+      input({
+        now: at(18, 30),
+        summaries: [summary("late", at(18, 10)), summary("old", at(18, 5))],
+        eventsById: new Map([["late", [ev("1", "decision", at(18, 10))]]]),
+        decisions: [{ key: "offer:old2", kind: "offer", conversationId: "old", since: iso(waitingSince), workspaceId: "w-ledger" }],
+      }),
+    );
+    expect(w.knots[0].continuedFrom).toBe(waitingSince);
+    // Not 18:00: all of today's waiting is on the axis.
+    expect(w.start).toBe(day.start);
+  });
+
   it("runs today's axis from the hour before the first stitch to now", () => {
     const w = buildWeave(
       input({
@@ -206,5 +221,35 @@ describe("buildWeave", () => {
     );
     expect(w.start).toBe(yesterday.start + 16 * 3_600_000);
     expect(w.end).toBe(yesterday.start + 18 * 3_600_000);
+  });
+});
+
+describe("dayBounds", () => {
+  // Node re-reads TZ when it changes; Europe/Berlin springs forward on
+  // 2026-03-29 and falls back on 2026-10-25.
+  function inZone<T>(tz: string, fn: () => T): T {
+    const was = process.env.TZ;
+    process.env.TZ = tz;
+    try {
+      return fn();
+    } finally {
+      if (was === undefined) delete process.env.TZ;
+      else process.env.TZ = was;
+    }
+  }
+  const H = 3_600_000;
+
+  it.each([
+    ["a spring-forward day is 23 hours", 2, 29, 23],
+    ["a fall-back day is 25 hours", 9, 25, 25],
+    ["an ordinary day is 24 hours", 9, 8, 24],
+  ])("%s, midnight to the next local midnight", (_, month, date, hours) => {
+    inZone("Europe/Berlin", () => {
+      const d = dayBounds(new Date(2026, month, date, 15, 0));
+      expect(d.start).toBe(new Date(2026, month, date).getTime());
+      expect(d.end).toBe(new Date(2026, month, date + 1).getTime());
+      expect((d.end - d.start) / H).toBe(hours);
+      expect(new Date(d.end).getHours()).toBe(0);
+    });
   });
 });
