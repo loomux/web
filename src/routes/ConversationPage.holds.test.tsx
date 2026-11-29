@@ -49,6 +49,13 @@ const hold = {
   expires_at: "2026-11-20T13:03:15Z",
 };
 
+const watch = {
+  ...hold,
+  id: "w1",
+  session_id: "s-watch",
+  mode: "watch",
+};
+
 const task = (over: Record<string, unknown> = {}) => ({
   id: "t1",
   workspace_id: "ws-1",
@@ -132,11 +139,24 @@ describe("ConversationPage holds", () => {
     expect(screen.queryByRole("button", { name: "Take back" })).not.toBeInTheDocument();
   });
 
-  it("shows no banner for a read-only watch", async () => {
-    serve(() => [task({ status: "running", hold: { ...hold, mode: "watch" } })]);
+  it("shows a read-only watch without Take back", async () => {
+    serve(() => [task({ status: "running", hold: null, watch_holds: [watch] })]);
     render(page(new QueryClient({ defaultOptions: { queries: { retry: false } } })));
-    await screen.findByRole("list", { name: "Tasks" });
+    expect(await screen.findByRole("region", { name: "Watched from the terminal on laptop" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Take back" })).not.toBeInTheDocument();
+    // The tasks panel names it beside the task.
+    const tasks = screen.getByRole("list", { name: "Tasks" });
+    expect(within(tasks).getByText("Watched from the terminal on laptop")).toBeInTheDocument();
+  });
+
+  it("names watchers inside the holder's banner", async () => {
+    const phone = { ...watch, id: "w2", session_id: "s-phone", client_kind: "app", client_label: "phone" };
+    serve(() => [task({ hold, watch_holds: [watch, phone] })]);
+    render(page(new QueryClient({ defaultOptions: { queries: { retry: false } } })));
+    const banner = await screen.findByRole("region", { name: "Driven from the terminal on laptop" });
+    expect(banner).toHaveTextContent("Watched from the terminal on laptop and the app on phone");
+    // Only the holder gets Take back; a watcher has nothing to take back.
+    expect(within(banner).getAllByRole("button", { name: "Take back" })).toHaveLength(1);
   });
 
   // A failed task whose pane was kept for a person (a sign-in) can be
@@ -161,6 +181,27 @@ describe("ConversationPage holds", () => {
     stream.state = { ...stream.state, holdEvent: { task_id: "t1", hold } };
     rerender(page(queryClient));
     await waitFor(() => expect(server.gets()).toBe(3));
+  });
+
+  // LOOM-275 (TUI W3): a watcher coming or going is a task_hold too, and
+  // reaches the screen without a reload.
+  it("shows a watcher coming and going from the stream", async () => {
+    let watches: unknown[] = [];
+    const server = serve(() => [task({ status: "running", hold: null, watch_holds: watches })]);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { rerender } = render(page(queryClient));
+    await waitFor(() => expect(server.gets()).toBe(1));
+    expect(screen.queryByRole("region", { name: "Watched from the terminal on laptop" })).not.toBeInTheDocument();
+
+    watches = [watch];
+    stream.state = { ...stream.state, holdEvent: { task_id: "t1", hold: null, watch_holds: [watch] } };
+    rerender(page(queryClient));
+    expect(await screen.findByRole("region", { name: "Watched from the terminal on laptop" })).toBeInTheDocument();
+
+    watches = [];
+    stream.state = { ...stream.state, holdEvent: { task_id: "t1", hold: null, watch_holds: [] } };
+    rerender(page(queryClient));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Watched from the terminal on laptop" })).not.toBeInTheDocument());
   });
 
   it("gives the command that opens the conversation in the terminal", async () => {

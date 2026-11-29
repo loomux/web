@@ -25,6 +25,28 @@ export function drivingHold(h: TaskHold | null | undefined): TaskHold | null {
   return h;
 }
 
+// Read-only watchers (loomux/server LOOM-271), oldest first: only the
+// active watch holds, never a drive hold. [] for none, an older server
+// (no field) or a task nobody watches.
+export function watchHolds(holds: TaskHold[] | null | undefined): TaskHold[] {
+  return (holds ?? []).filter((h) => !h.ended_at && h.mode === "watch");
+}
+
+// "1 watcher" / "2 watchers", for a list row's count.
+export function watchersLabel(n: number): string {
+  return `${n} ${n === 1 ? "watcher" : "watchers"}`;
+}
+
+// "Watched from the terminal on laptop", and for several watchers
+// "Watched from X and Y" or "Watched from X, Y and 2 more". "" for none.
+export function watchedFrom(holds: TaskHold[]): string {
+  if (holds.length === 0) return "";
+  const names = holds.map((h) => holderName(h.client_kind, h.client_label));
+  if (names.length === 1) return `Watched from ${names[0]}`;
+  if (names.length === 2) return `Watched from ${names[0]} and ${names[1]}`;
+  return `Watched from ${names[0]}, ${names[1]} and ${names.length - 2} more`;
+}
+
 // "14:02" for a hold taken today, "18 Nov, 09:30" before that.
 export function heldSince(iso: string, now = Date.now()): string {
   const at = new Date(iso);

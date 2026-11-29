@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ApiError, type Confirmation, type Dispatch, type TaskHold } from "../lib/api";
+import { ApiError, type Confirmation, type Dispatch } from "../lib/api";
 import { isTerminalDispatch, turnStage } from "../lib/dispatchTurn";
-import { drivingHold } from "../lib/holds";
+import { drivingHold, watchHolds } from "../lib/holds";
 import { newId } from "../lib/id";
 import { useApiClient } from "../lib/useApiClient";
 import { useConversationStream } from "../lib/useConversationStream";
@@ -285,10 +285,13 @@ export function useConversation(conversationId: string | null) {
   const stage = inFlight && active ? turnStage(active, history?.tasks ?? [], workspaceNameById) : null;
 
   // Who drives one of its tasks from a terminal (LOOM-267), whatever the
-  // task's status: a failed task kept for a sign-in can be held too.
-  const holds = (history?.tasks ?? []).flatMap((t): TaskHold[] => {
-    const h = drivingHold(t.hold);
-    return h ? [h] : [];
+  // task's status: a failed task kept for a sign-in can be held too. A
+  // task nobody drives can still be watched read-only (LOOM-271), so each
+  // group carries both.
+  const holdGroups = (history?.tasks ?? []).flatMap((t) => {
+    const hold = drivingHold(t.hold);
+    const watchers = watchHolds(t.watch_holds);
+    return hold || watchers.length > 0 ? [{ taskId: t.id, hold, watchers }] : [];
   });
 
   return {
@@ -316,6 +319,6 @@ export function useConversation(conversationId: string | null) {
     latestTask,
     attentionTask,
     latestWorkspaceName,
-    holds,
+    holdGroups,
   };
 }

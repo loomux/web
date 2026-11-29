@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError, type TaskHold } from "../lib/api";
-import { heldSince, holderName } from "../lib/holds";
+import { heldSince, holderName, watchedFrom, watchHolds } from "../lib/holds";
 import { useApiClient } from "../lib/useApiClient";
 import { Button } from "../ui/Button";
 import { StatusShapeIcon } from "../ui/StatusMark";
@@ -68,9 +68,20 @@ export function TakeBack({ hold, onTakenBack }: { hold: TaskHold; onTakenBack?: 
   );
 }
 
-// The strip under a conversation's header while one of its tasks is held.
-export function HolderBanner({ hold, onTakenBack }: { hold: TaskHold; onTakenBack?: () => void }) {
+// The strip under a conversation's header while one of its tasks is held,
+// naming anyone watching it read-only (loomux/server LOOM-271) beside the
+// holder.
+export function HolderBanner({
+  hold,
+  watchers,
+  onTakenBack,
+}: {
+  hold: TaskHold;
+  watchers?: TaskHold[];
+  onTakenBack?: () => void;
+}) {
   const driven = `Driven from ${holderName(hold.client_kind, hold.client_label)}`;
+  const watched = watchedFrom(watchHolds(watchers));
   return (
     <section aria-label={driven} className="flex flex-wrap items-start gap-x-4 gap-y-2 border-b border-mari bg-mari-soft px-4 py-2.5 text-mari-ink md:px-6">
       <div className="min-w-0 flex-1 text-sm">
@@ -81,8 +92,25 @@ export function HolderBanner({ hold, onTakenBack }: { hold: TaskHold; onTakenBac
           </span>
         </p>
         <p className="mt-0.5">Loomux won't type into it until it's given back.</p>
+        {watched && <p className="mt-0.5">{watched}</p>}
       </div>
       <TakeBack hold={hold} onTakenBack={onTakenBack} />
+    </section>
+  );
+}
+
+// The strip for a task nobody drives but someone watches read-only
+// ("👁 watched from laptop" in loomux/server docs/design/tui-client-design.md,
+// "Watching"): it changes nothing about the turn, so it's quieter than
+// the holder's.
+export function WatchBanner({ watchers }: { watchers: TaskHold[] }) {
+  const watching = watchHolds(watchers);
+  if (watching.length === 0) return null;
+  const watched = watchedFrom(watching);
+  return (
+    <section aria-label={watched} className="flex items-center gap-2 border-b border-line bg-surface-2 px-4 py-2 text-sm text-ink-2 md:px-6">
+      <StatusShapeIcon shape="ring" tone="muted" />
+      <p>{watched}: a read-only look; Loomux keeps working.</p>
     </section>
   );
 }
