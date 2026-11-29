@@ -57,9 +57,9 @@ describe("describeDispatchError", () => {
     }
   });
 
-  // LOOM-319: both routing models failed or timed out. No agent turn ran
-  // and there is no session to check, so the text says routing, not the
-  // generic "lost track of the turn".
+  // LOOM-319: the routing model failed or timed out, so this dispatch ran
+  // no agent turn (an earlier turn's session may still exist): the text
+  // says routing, not the generic "lost track of the turn".
   it("says a routing failure ran no agent turn, and what to check", () => {
     const e = describeDispatchError(
       "routing_failed",

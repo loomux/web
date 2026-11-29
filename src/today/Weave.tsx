@@ -94,7 +94,12 @@ export function Weave({ weave, isToday, now }: { weave: WeaveModel; isToday: boo
   // labels fit (a repeated DST hour, or a span too tight for any step).
   const axisLeft = LABEL_W;
   const axisRight = width - PAD_R;
-  const candidates = x.ticks(timeHour.every(hours)!);
+  // A big step on a partial day can miss every hour in view (a 24-hour
+  // step only offers midnight): then the first whole hour in view is the
+  // one label, so the axis is never left without a time.
+  const stepped = x.ticks(timeHour.every(hours)!);
+  const firstHour = timeHour.ceil(new Date(weave.start));
+  const candidates = stepped.length > 0 || firstHour.getTime() > weave.end ? stepped : [firstHour];
   const ticks = fitTickLabels(
     candidates.map((t) => x(t)),
     labelPx,

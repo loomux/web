@@ -57,15 +57,15 @@ export function DayTimeline({ weave }: { weave: Weave }) {
       const lead = stitches.reduce((a, b) => (WEIGHT[b.kind] >= WEIGHT[a.kind] ? b : a));
       const continuing = stitches.find((s) => s.continuedFrom !== undefined);
       // The date belongs to the step that continues from before the day:
-      // on the lead it reads "Since …"; on another step (a turn that ran
-      // overnight and then failed) it says the turn began then, not that
-      // the failure did.
+      // on the lead it reads "Since …"; on another step (an agent step that
+      // ran overnight, then a failure today) it dates that earlier work, not
+      // the failure and not the turn's own start, which may be earlier.
       const summary =
         continuing?.continuedFrom === undefined
           ? lead.label
           : continuing === lead
             ? `Since ${when(continuing.continuedFrom)} · ${lead.label}`
-            : `${lead.label} · turn began ${when(continuing.continuedFrom)}`;
+            : `${lead.label} · earlier work since ${when(continuing.continuedFrom)}`;
       return {
         key: `${t.conversationId}:${g}`,
         at: Math.max(...stitches.map((s) => s.end)),

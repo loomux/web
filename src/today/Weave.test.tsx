@@ -307,6 +307,20 @@ describe("Weave hour labels, edge cases", () => {
     expect(overlaps(boxes)).toBe(false);
   });
 
+  it("still labels a partial day when the step it needs offers no hour in view", () => {
+    vi.spyOn(Date.prototype, "toLocaleTimeString").mockReturnValue("12:00 de la madrugada, hora de verano");
+    // 01:00 to 19:00: a 24-hour step would offer only midnight, outside the axis.
+    const day = dayBounds(new Date(2026, 9, 8));
+    const model: WeaveModel = { ...dayWide, start: day.start + HOUR, end: day.start + 19 * HOUR };
+    const { container } = renderAt(560, model, { isToday: false });
+    const boxes = labelBoxes(container);
+    expect(boxes.length).toBeGreaterThanOrEqual(1);
+    expect(overlaps(boxes)).toBe(false);
+    const first = container.querySelector("[data-tick]")!.getAttribute("data-tick")!;
+    expect(Date.parse(first)).toBeGreaterThanOrEqual(model.start);
+    expect(Date.parse(first)).toBeLessThanOrEqual(model.end);
+  });
+
   it("keeps a long now label inside the left edge", () => {
     vi.spyOn(Date.prototype, "toLocaleTimeString").mockReturnValue("12:00 de la madrugada, hora de verano");
     const model: WeaveModel = { ...dayWide, start: T, end: T + 30 * MIN };

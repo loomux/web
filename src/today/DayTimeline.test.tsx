@@ -91,7 +91,7 @@ describe("DayTimeline", () => {
         />
       </MemoryRouter>,
     );
-    expect(screen.getByText(/Failed: usage limit · turn began /)).toBeInTheDocument();
+    expect(screen.getByText(/Failed: usage limit · earlier work since /)).toBeInTheDocument();
     expect(screen.queryByText(/Since .* · Failed/)).not.toBeInTheDocument();
   });
 });
