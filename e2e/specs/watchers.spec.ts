@@ -43,7 +43,9 @@ test("a read-only watch shows on the conversation and in its list row, live", as
   await streamOpen;
 
   // The inbox, open beside it for the whole test, the way a second screen
-  // would be.
+  // would be. The conversation keeps its stream while another page is in
+  // front (openWhenHidden, src/lib/api.ts), and isn't brought back to the
+  // front afterwards, so no focus refetch can stand in for task_hold.
   const inbox = await page.context().newPage();
   await inbox.goto("/");
   const row = inbox.getByRole("link", { name: /sleep 120/ });
@@ -91,14 +93,21 @@ test("a read-only watch shows on the conversation and in its list row, live", as
     await expect(watched).toHaveCount(0);
     await expect(row).not.toContainText("watcher", { timeout: 20_000 });
   } finally {
-    // Nothing left behind on the shared test server, whatever failed.
-    if (holdId) {
-      await request.post(`/api/v1/tasks/${taskId}/release`, {
-        headers: { Authorization: `Bearer ${terminal}` },
-        data: { hold_id: holdId },
-      });
+    // Nothing left behind on the shared test server, whatever failed: each
+    // step is tried even if the one before it throws.
+    try {
+      if (holdId) {
+        await request.post(`/api/v1/tasks/${taskId}/release`, {
+          headers: { Authorization: `Bearer ${terminal}` },
+          data: { hold_id: holdId },
+        });
+      }
+    } finally {
+      try {
+        if (sessionId) await request.delete(`/api/v1/sessions/${sessionId}`, { headers: webHeaders });
+      } finally {
+        await inbox.close();
+      }
     }
-    if (sessionId) await request.delete(`/api/v1/sessions/${sessionId}`, { headers: webHeaders });
-    await inbox.close();
   }
 });

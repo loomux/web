@@ -44,7 +44,7 @@ Needs Docker and Node. CI runs it as the `e2e` job.
 | `chat` | a direct answer; an exact command order runs and shows its output and exit status |
 | `offers` | an offered command: Approve runs it, Deny runs nothing |
 | `devices` | LOOM-274: Settings → Devices names a linked terminal ("loomux TUI · <label>", from the server's `client_kind` and `label`) and the web's own sessions; signing the terminal out says it needs `loomux login` and ends its token (401) |
-| `watchers` | LOOM-275: a terminal's read-only watch (loomux/server LOOM-271) shows on the conversation ("Watched from the terminal on <label>") and as a count in its inbox row, both updated by the stream as it comes and goes; nobody drives that task |
+| `watchers` | LOOM-275: a terminal's read-only watch (loomux/server LOOM-271) shows on the conversation ("Watched from the terminal on <label>"), updated by the conversation's stream (task_hold) as it comes and goes, and as a count in its inbox row, which the open inbox picks up on its 15 s list refresh; nobody drives that task |
 | `workspaces` | provision a workspace with an agent, a follow-up turn, then Archive, Reopen, Delete (with its confirmation) |
 | `audit` | LOOM-139: every main screen at phone size in both themes (no sideways scroll, axe clean); hostile markdown renders inert; and `test.fail()` cases pinning open bugs (failed send loses the draft, stream reconnect without backoff, impossible `/today/:date`); the app shell's CSP and framing headers (LOOM-143) |
 | `credentials` | add, replace and delete a credential; its value never appears |
