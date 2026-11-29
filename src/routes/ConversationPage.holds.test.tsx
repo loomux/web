@@ -204,6 +204,21 @@ describe("ConversationPage holds", () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: "Watched from the terminal on laptop" })).not.toBeInTheDocument());
   });
 
+  // The inbox's rows carry held_by and watchers but have no stream: a hold
+  // event seen here marks the list stale, so going back to it is current.
+  it("marks the conversation list stale on a hold event", async () => {
+    const server = serve(() => [task({ status: "running", hold: null, watch_holds: [] })]);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(["conversations"], { conversations: [] });
+    const { rerender } = render(page(queryClient));
+    await waitFor(() => expect(server.gets()).toBe(1));
+    expect(queryClient.getQueryState(["conversations"])?.isInvalidated).toBe(false);
+
+    stream.state = { ...stream.state, holdEvent: { task_id: "t1", hold: null, watch_holds: [watch] } };
+    rerender(page(queryClient));
+    await waitFor(() => expect(queryClient.getQueryState(["conversations"])?.isInvalidated).toBe(true));
+  });
+
   it("gives the command that opens the conversation in the terminal", async () => {
     serve(() => [task({ status: "awaiting_input", hold: null })]);
     render(page(new QueryClient({ defaultOptions: { queries: { retry: false } } })));

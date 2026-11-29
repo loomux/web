@@ -83,12 +83,14 @@ describe("watchedFrom", () => {
     expect(watchedFrom([hold({ mode: "watch" })])).toBe("Watched from the terminal on laptop");
   });
 
-  it("names two, and counts the rest", () => {
+  it("names every watcher", () => {
     const laptop = hold({ id: "w1", mode: "watch" });
     const phone = hold({ id: "w2", mode: "watch", client_kind: "app", client_label: "phone" });
     const web = hold({ id: "w3", mode: "watch", client_kind: "web", client_label: "" });
     expect(watchedFrom([laptop, phone])).toBe("Watched from the terminal on laptop and the app on phone");
-    expect(watchedFrom([laptop, phone, web])).toBe("Watched from the terminal on laptop, the app on phone and 1 more");
+    expect(watchedFrom([laptop, phone, web])).toBe(`Watched from the terminal on laptop, the app on phone and ${holderName("web", "")}`);
+    const four = [laptop, phone, web, hold({ id: "w4", mode: "watch", client_label: "desk" })];
+    expect(watchedFrom(four)).toBe(`Watched from the terminal on laptop, the app on phone, ${holderName("web", "")} and the terminal on desk`);
   });
 
   it("says nothing when nobody watches", () => {

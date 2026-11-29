@@ -61,8 +61,8 @@ describe("HolderBanner", () => {
     renderBanner(() => new Response("{}"), undefined, [hold, watch]);
     const banner = screen.getByRole("region", { name: "Driven from the terminal on laptop" });
     expect(banner).toHaveTextContent("Watched from the terminal on laptop");
-    // The drive hold itself isn't counted as a watcher.
-    expect(banner).not.toHaveTextContent("2 more");
+    // The drive hold itself isn't named as a watcher.
+    expect(banner).not.toHaveTextContent(" and the terminal on laptop");
   });
 
   it("takes it back only once confirmed, with a release that names no hold", async () => {

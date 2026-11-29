@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, type Confirmation, type Dispatch } from "../lib/api";
 import { isTerminalDispatch, turnStage } from "../lib/dispatchTurn";
 import { drivingHold, watchHolds } from "../lib/holds";
@@ -146,11 +146,17 @@ export function useConversation(conversationId: string | null) {
     if (messageEventId) void refetchHistory();
   }, [messageEventId, refetchHistory]);
 
-  // A task taken from a terminal or given back (LOOM-267): who holds it
-  // is on the task, so read the conversation again.
+  // A task taken from a terminal or given back, or watched (LOOM-267,
+  // LOOM-275): who holds or watches it is on the task, so read the
+  // conversation again. The list's rows carry it too (held_by, watchers),
+  // so the list is marked stale: going back to it shows it at once rather
+  // than at its next 15 s refresh.
+  const queryClient = useQueryClient();
   useEffect(() => {
-    if (holdEvent) void refetchHistory();
-  }, [holdEvent, refetchHistory]);
+    if (!holdEvent) return;
+    void refetchHistory();
+    void queryClient.invalidateQueries({ queryKey: ["conversations"], exact: true });
+  }, [holdEvent, refetchHistory, queryClient]);
 
   // The optimistic copy of a message until the server has it: it's stored
   // when the dispatch is accepted, so the refetch after that replaces it.

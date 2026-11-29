@@ -38,13 +38,14 @@ export function watchersLabel(n: number): string {
 }
 
 // "Watched from the terminal on laptop", and for several watchers
-// "Watched from X and Y" or "Watched from X, Y and 2 more". "" for none.
+// "Watched from X and Y" or "Watched from X, Y and Z": every watcher is
+// named, so a watch from a device you don't know is never hidden behind a
+// count. "" for none.
 export function watchedFrom(holds: TaskHold[]): string {
   if (holds.length === 0) return "";
   const names = holds.map((h) => holderName(h.client_kind, h.client_label));
   if (names.length === 1) return `Watched from ${names[0]}`;
-  if (names.length === 2) return `Watched from ${names[0]} and ${names[1]}`;
-  return `Watched from ${names[0]}, ${names[1]} and ${names.length - 2} more`;
+  return `Watched from ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
 // "14:02" for a hold taken today, "18 Nov, 09:30" before that.

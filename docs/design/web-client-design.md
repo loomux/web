@@ -235,8 +235,11 @@ nothing about the turn, so it is shown more quietly than a holder:
 - List rows carry `watchers`, a count, beside `held_by`: "2 watchers". A
   row that is only watched says that without a holder, and a row nobody
   watches says nothing extra.
-- The stream's `task_hold` covers watch holds too, so a watcher coming or
-  going updates the same two places without a reload.
+- The stream's `task_hold` covers watch holds too, so an open conversation
+  updates as a watcher comes or goes. List rows have no stream: they follow
+  the list's 15 s refresh, as `held_by` does, so a watch that comes and goes
+  between two refreshes may never show in a row. A hold event seen on an
+  open conversation marks the list stale, so going back to it is current.
 - A server from before watch holds sends no `watch_holds` and no
   `watchers`, and none of this shows.
 
