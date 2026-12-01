@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { MachinePlan } from "../components/MachinePlan";
 import { MessageContent } from "../components/MessageContent";
 import { Composer } from "../conversation/Composer";
-import { HolderBanner } from "../conversation/HolderBanner";
+import { HolderBanner, WatchBanner } from "../conversation/HolderBanner";
 import { OpenInTerminal } from "../conversation/OpenInTerminal";
 import { TaskList } from "../conversation/TaskList";
 import { TurnCard } from "../conversation/TurnCard";
@@ -275,9 +275,13 @@ export function ConversationPage() {
             Tasks ({tasks.length})
           </Button>
         </header>
-        {c.holds.map((h) => (
-          <HolderBanner key={h.id} hold={h} onTakenBack={() => void c.refetchHistory()} />
-        ))}
+        {c.holdGroups.map((g) =>
+          g.hold ? (
+            <HolderBanner key={g.taskId} hold={g.hold} watchers={g.watchers} onTakenBack={() => void c.refetchHistory()} />
+          ) : (
+            <WatchBanner key={g.taskId} watchers={g.watchers} />
+          ),
+        )}
 
         <div
           onScroll={(e) => {

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { ApiError, type Confirmation, type Dispatch, type TaskHold } from "../lib/api";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError, type Confirmation, type Dispatch } from "../lib/api";
 import { isTerminalDispatch, turnStage } from "../lib/dispatchTurn";
-import { drivingHold } from "../lib/holds";
+import { drivingHold, watchHolds } from "../lib/holds";
 import { newId } from "../lib/id";
 import { useApiClient } from "../lib/useApiClient";
 import { useConversationStream } from "../lib/useConversationStream";
@@ -146,11 +146,17 @@ export function useConversation(conversationId: string | null) {
     if (messageEventId) void refetchHistory();
   }, [messageEventId, refetchHistory]);
 
-  // A task taken from a terminal or given back (LOOM-267): who holds it
-  // is on the task, so read the conversation again.
+  // A task taken from a terminal or given back, or watched (LOOM-267,
+  // LOOM-275): who holds or watches it is on the task, so read the
+  // conversation again. The list's rows carry it too (held_by, watchers),
+  // so the list is marked stale: going back to it shows it at once rather
+  // than at its next 15 s refresh.
+  const queryClient = useQueryClient();
   useEffect(() => {
-    if (holdEvent) void refetchHistory();
-  }, [holdEvent, refetchHistory]);
+    if (!holdEvent) return;
+    void refetchHistory();
+    void queryClient.invalidateQueries({ queryKey: ["conversations"], exact: true });
+  }, [holdEvent, refetchHistory, queryClient]);
 
   // The optimistic copy of a message until the server has it: it's stored
   // when the dispatch is accepted, so the refetch after that replaces it.
@@ -285,10 +291,13 @@ export function useConversation(conversationId: string | null) {
   const stage = inFlight && active ? turnStage(active, history?.tasks ?? [], workspaceNameById) : null;
 
   // Who drives one of its tasks from a terminal (LOOM-267), whatever the
-  // task's status: a failed task kept for a sign-in can be held too.
-  const holds = (history?.tasks ?? []).flatMap((t): TaskHold[] => {
-    const h = drivingHold(t.hold);
-    return h ? [h] : [];
+  // task's status: a failed task kept for a sign-in can be held too. A
+  // task nobody drives can still be watched read-only (LOOM-271), so each
+  // group carries both.
+  const holdGroups = (history?.tasks ?? []).flatMap((t) => {
+    const hold = drivingHold(t.hold);
+    const watchers = watchHolds(t.watch_holds);
+    return hold || watchers.length > 0 ? [{ taskId: t.id, hold, watchers }] : [];
   });
 
   return {
@@ -316,6 +325,6 @@ export function useConversation(conversationId: string | null) {
     latestTask,
     attentionTask,
     latestWorkspaceName,
-    holds,
+    holdGroups,
   };
 }

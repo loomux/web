@@ -198,6 +198,37 @@ describe("InboxPage", () => {
     expect(await within(done).findByRole("link", { name: /Sign the agent in/ })).toHaveTextContent("Driven from the terminal on laptop");
   });
 
+  // LOOM-275: a row shows how many watch it read-only (watchers, from
+  // loomux/server LOOM-271) beside the holder, or alone when nobody
+  // drives it. Nothing is said when nobody watches.
+  it("counts watchers in an activity row, with or without a holder", async () => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/v1/conversations") {
+        return jsonResponse({
+          conversations: [
+            { conversation_id: "driven", workspace_id: "", status: "running", updated_at: iso(-MIN), preview: "Driven and watched", held_by: { client_kind: "tui", client_label: "laptop", since: iso(-MIN) }, watchers: 2 },
+            { conversation_id: "watched", workspace_id: "", status: "running", updated_at: iso(-2 * MIN), preview: "Only watched", watchers: 1 },
+            { conversation_id: "plain", workspace_id: "", status: "running", updated_at: iso(-3 * MIN), preview: "Neither" },
+          ],
+        });
+      }
+      if (url.startsWith("/api/v1/conversations/")) return jsonResponse({ conversation_id: url.split("/").pop(), tasks: [], messages: [], dispatches: [], confirmations: [] });
+      if (url === "/api/v1/targets") return jsonResponse({ targets: [] });
+      return jsonResponse({ workspaces: [] });
+    }) as typeof fetch;
+    renderInbox();
+    const working = await screen.findByRole("region", { name: "Working" });
+    const driven = await within(working).findByRole("link", { name: /Driven and watched/ });
+    expect(driven).toHaveTextContent("Driven from the terminal on laptop");
+    expect(driven).toHaveTextContent("2 watchers");
+    const watched = within(working).getByRole("link", { name: /Only watched/ });
+    expect(watched).toHaveTextContent("1 watcher");
+    expect(watched).not.toHaveTextContent("Driven from");
+    const plain = within(working).getByRole("link", { name: /Neither/ });
+    expect(plain).not.toHaveTextContent(/watcher/);
+  });
+
   it("starts a new conversation from the installed app's shortcut", async () => {
     serve();
     const router = renderInbox("/?new=1");
