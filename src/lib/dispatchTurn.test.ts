@@ -43,6 +43,7 @@ describe("describeDispatchError", () => {
       "agent_rate_limited",
       "login_required",
       "message_too_large",
+      "routing_failed",
       "wait_failed",
       "interrupted",
       "cancelled",
@@ -54,6 +55,22 @@ describe("describeDispatchError", () => {
       expect(e.message, cls).not.toBe("");
       expect(e.message, cls).not.toBe("x");
     }
+  });
+
+  // LOOM-319: the routing model failed or timed out, so this dispatch ran
+  // no agent turn (an earlier turn's session may still exist): the text
+  // says routing, not the generic "lost track of the turn".
+  it("says a routing failure ran no agent turn, and what to check", () => {
+    const e = describeDispatchError(
+      "routing_failed",
+      "router: dispatch: routing failed: llmrouter: decide: primary model failed (call failed: context deadline exceeded); escalation model also failed: call failed: context deadline exceeded",
+    );
+    expect(e.message).toMatch(/routing failed/i);
+    expect(e.message).toMatch(/no agent turn ran/i);
+    expect(e.message).not.toMatch(/lost track/i);
+    expect(e.hint).toMatch(/provider/i);
+    expect(e.hint).toMatch(/Settings/);
+    expect(e.detail).toContain("context deadline exceeded");
   });
 
   it("says when a usage limit resets (LOOM-109)", () => {

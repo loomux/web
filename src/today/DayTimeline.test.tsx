@@ -47,6 +47,53 @@ describe("DayTimeline", () => {
     expect(within(rows[2]).getByRole("link")).toHaveAttribute("href", "/conversations/ratelimit?turn=d1");
     expect(rows[2]).toHaveTextContent("ledger-api on atlas");
   });
+
+  it("says since when work that began before the day has been going on", () => {
+    const before = T - 5 * 60 * MIN;
+    render(
+      <MemoryRouter>
+        <DayTimeline
+          weave={{
+            ...weave,
+            threads: [
+              {
+                ...weave.threads[0],
+                stitches: [{ ...weave.threads[0].stitches[0], start: T, continuedFrom: before }],
+              },
+            ],
+            knots: [{ ...weave.knots[0], since: before, continuedFrom: before }],
+          }}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/Since .* · Wants approval/)).toBeInTheDocument();
+    expect(screen.getByText(/Since .* · Routed to atlas/)).toBeInTheDocument();
+  });
+
+  it("puts the date on the turn, not on today's failure, when only an earlier step continues", () => {
+    const before = T - 5 * 60 * MIN;
+    render(
+      <MemoryRouter>
+        <DayTimeline
+          weave={{
+            ...weave,
+            threads: [
+              {
+                ...weave.threads[0],
+                stitches: [
+                  { id: "x1", conversationId: "ratelimit", dispatchId: "d9", laneId: "w-ledger", kind: "agent", start: T, end: T + 30 * MIN, label: "Agent turn", continuedFrom: before },
+                  { id: "x2", conversationId: "ratelimit", dispatchId: "d9", laneId: "w-ledger", kind: "failed", start: T + 31 * MIN, end: T + 31 * MIN, label: "Failed: usage limit" },
+                ],
+              },
+            ],
+            knots: [],
+          }}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/Failed: usage limit · earlier work since /)).toBeInTheDocument();
+    expect(screen.queryByText(/Since .* · Failed/)).not.toBeInTheDocument();
+  });
 });
 
 describe("DayStrip", () => {

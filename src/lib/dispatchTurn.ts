@@ -54,6 +54,12 @@ export function describeDispatchError(errorClass: string | undefined, error: str
         hint: "It may have crashed or been signed out. Retry to start it again.",
         detail,
       };
+    case "routing_failed":
+      return {
+        message: "Routing failed: Loomux couldn't reach the model provider that decides where a message goes (it failed or timed out). No agent turn ran.",
+        hint: "Check the router's models in Settings: the provider should be reachable and its key current. Then send it again.",
+        detail,
+      };
     case "wait_failed":
       return {
         message: "Loomux lost track of the turn while waiting for the agent.",

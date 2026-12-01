@@ -29,6 +29,10 @@ export interface Stitch {
   // Points have start === end.
   start: number;
   end: number;
+  // Set when the step began before this day: start is clamped to the
+  // day, and this is when it really began, so the weave shows it
+  // continuing from earlier instead of starting at midnight.
+  continuedFrom?: number;
   label: string;
 }
 
@@ -37,6 +41,9 @@ export interface Knot {
   conversationId: string;
   laneId: string;
   since: number;
+  // Set when it has waited since before this day, so a client can say
+  // "since <date>" instead of implying it started at midnight.
+  continuedFrom?: number;
   label: string;
 }
 
@@ -66,9 +73,13 @@ export interface Weave {
 export const DIRECT_LANE = "direct";
 const HOUR = 3_600_000;
 
+// dayBounds is the local calendar day of date: from its midnight to the
+// next one. A DST day is 23 or 25 hours long, so the end is the next
+// local midnight, not 24 elapsed hours after the start.
 export function dayBounds(date: Date): { start: number; end: number } {
   const start = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-  return { start, end: start + 24 * HOUR };
+  const end = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime();
+  return { start, end };
 }
 
 function formatDuration(ms: number): string {
@@ -86,6 +97,7 @@ const FAILURE: Record<string, string> = {
   agent_exited: "the agent exited",
   agent_rate_limited: "usage limit",
   login_required: "the agent needs signing in",
+  routing_failed: "routing failed",
   interrupted: "interrupted by a restart",
   cancelled: "cancelled",
 };
@@ -203,6 +215,9 @@ export function buildWeave(input: WeaveInput): Weave {
       const laneId = run.workspaceId && wsById.has(run.workspaceId) ? run.workspaceId : (stitches.at(-1)?.laneId ?? DIRECT_LANE);
       stitches.push({ id: `${id}:working`, conversationId: id, laneId, kind: "working", start: run.since, end: now, label: "Working now" });
     }
+    // A step that began before this day continues into it: draw it from
+    // the day's start and remember when it really began.
+    stitches = stitches.map((s) => (s.start < day.start ? { ...s, start: day.start, continuedFrom: s.start } : s));
     stitches = stitches.filter(visible);
     if (stitches.length === 0) continue;
     stitches.forEach((s) => usedLanes.add(s.laneId));
@@ -216,7 +231,10 @@ export function buildWeave(input: WeaveInput): Weave {
       usedLanes.add(laneId);
       const label =
         d.kind === "offer" ? "Wants approval" : d.kind === "failed" ? "Failed, waiting for a retry" : d.kind === "prompt" ? "Asking you" : "Waiting for your reply";
-      return { key: d.key, conversationId: d.conversationId, laneId, since: Date.parse(d.since), label };
+      const since = Date.parse(d.since);
+      const knot: Knot = { key: d.key, conversationId: d.conversationId, laneId, since, label };
+      if (since < day.start) knot.continuedFrom = since;
+      return knot;
     });
 
   // Lanes: workspaces that saw work today, grouped by machine in name
@@ -236,8 +254,13 @@ export function buildWeave(input: WeaveInput): Weave {
 
   // The axis: from the hour before the first thing that happened (at
   // least the day's start) to now (today) or the hour after the last
-  // thing (a past day).
-  const times = [...threads.flatMap((t) => t.stitches.flatMap((s) => [s.start, s.end])), ...knots.map((k) => k.since)].filter(
+  // thing (a past day). A wait still open from before the day counts
+  // from the day's start, so the axis shows all of today's waiting
+  // instead of starting at the day's first event.
+  const times = [
+    ...threads.flatMap((t) => t.stitches.flatMap((s) => [s.start, s.end])),
+    ...knots.map((k) => Math.max(k.since, day.start)),
+  ].filter(
     (t) => t >= day.start && t < day.end,
   );
   const first = times.length ? Math.min(...times) : Math.min(now, day.end) - 4 * HOUR;

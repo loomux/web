@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { scaleTime } from "d3-scale";
 import { timeHour } from "d3-time";
 import type { Lane, Stitch, Weave as WeaveModel } from "../lib/weave";
+import { fitTickLabels, tickAnchor, tickStepHours, widestLabelPx } from "./axis";
+import { useFontsVersion } from "./useFontsVersion";
 import { LEGEND } from "./legend";
 import { StitchGlyph, StitchMark } from "./StitchGlyph";
 
@@ -15,12 +17,22 @@ import { StitchGlyph, StitchMark } from "./StitchGlyph";
 // to the next lane. The weave is one tab stop, not one per stitch.
 
 const LABEL_W = 196;
-const AXIS_H = 30;
+// Two label rows: tick labels on the axis, "now" above them, so the now
+// label never sits on top of an hour label.
+const AXIS_H = 40;
 const LANE_H = 38;
 const PAD_R = 18;
+const TICK_FONT_PX = 12;
+const NOW_FONT_PX = 11;
 
 function clock(t: number) {
   return new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+// The longer form for work that began before the day: enough to tell
+// which day it started, not just an hour that looks like today's.
+function when(t: number) {
+  return new Date(t).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
 interface Item {
@@ -33,6 +45,9 @@ interface Item {
   label: string;
   stitch?: Stitch;
   knot?: boolean;
+  // Set when it began before the axis: the mark starts at the edge and
+  // the label says since when.
+  continuedFrom?: number;
 }
 
 export function Weave({ weave, isToday, now }: { weave: WeaveModel; isToday: boolean; now: number }) {
@@ -42,10 +57,13 @@ export function Weave({ weave, isToday, now }: { weave: WeaveModel; isToday: boo
   const [tip, setTip] = useState<{ x: number; y: number; text: string } | null>(null);
   const itemRefs = useRef(new Map<string, SVGGElement>());
   const [active, setActive] = useState<string | null>(null);
+  // The axis labels' font, read from the page so measured widths match.
+  const [fontFamily, setFontFamily] = useState("");
 
   useLayoutEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
+    setFontFamily(getComputedStyle(el).fontFamily);
     const measure = () => setWidth(Math.max(560, el.clientWidth));
     measure();
     if (typeof ResizeObserver === "undefined") return;
@@ -60,8 +78,45 @@ export function Weave({ weave, isToday, now }: { weave: WeaveModel; isToday: boo
   const laneName = (id: string) => weave.lanes.find((l) => l.id === id);
   const height = AXIS_H + weave.lanes.length * LANE_H + 6;
 
-  const hours = width > 820 ? 1 : 2;
-  const ticks = x.ticks(timeHour.every(hours)!);
+  // The step comes from the widest label the axis could draw (every
+  // whole hour in view, in this locale and the axis font), so a longer
+  // locale label takes a bigger step instead of overlapping.
+  // Measured again once web fonts load: a fallback font can be narrower.
+  const fontsVersion = useFontsVersion();
+  const labelPx = useMemo(() => {
+    const labels = timeHour.range(new Date(weave.start), new Date(weave.end + 1)).map((t) => clock(t.getTime()));
+    return widestLabelPx(labels.length ? labels : [clock(weave.start)], TICK_FONT_PX, fontFamily);
+    // fontsVersion: remeasure in the loaded font.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [weave.start, weave.end, fontFamily, fontsVersion]);
+  const hours = tickStepHours(width - LABEL_W - PAD_R, weave.end - weave.start, labelPx);
+  // The step spaces ticks by elapsed hours; the drawn boxes decide which
+  // labels fit (a repeated DST hour, or a span too tight for any step).
+  const axisLeft = LABEL_W;
+  const axisRight = width - PAD_R;
+  // A big step on a partial day can miss every hour in view (a 24-hour
+  // step only offers midnight): then the first whole hour in view is the
+  // one label, so the axis is never left without a time.
+  const stepped = x.ticks(timeHour.every(hours)!);
+  const firstHour = timeHour.ceil(new Date(weave.start));
+  const candidates = stepped.length > 0 || firstHour.getTime() > weave.end ? stepped : [firstHour];
+  const ticks = fitTickLabels(
+    candidates.map((t) => x(t)),
+    labelPx,
+    axisLeft,
+    axisRight,
+  ).map((i) => candidates[i]);
+  // The now label is end-anchored on the now line; shifted right just
+  // enough that a long one never runs past the left edge.
+  const nowX = x(Math.min(now, weave.end));
+  const nowLabel = `now ${clock(now)}`;
+  const nowPx = useMemo(
+    () => widestLabelPx([nowLabel], NOW_FONT_PX, fontFamily, "800"),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [nowLabel, fontFamily, fontsVersion],
+  );
+  const nowShift = Math.max(0, nowPx + 2 - nowX);
+  const clampTime = (t: number) => Math.max(weave.start, Math.min(weave.end, t));
 
   const titleOf = new Map(weave.threads.map((t) => [t.conversationId, t.title] as const));
   const where = (lane?: Lane) => (lane ? (lane.machine ? `${lane.label} on ${lane.machine}` : lane.label) : "");
@@ -71,23 +126,31 @@ export function Weave({ weave, isToday, now }: { weave: WeaveModel; isToday: boo
       t.stitches.map((s) => ({
         key: s.id,
         laneId: s.laneId,
-        x: x(s.start),
-        x2: x(s.end),
+        x: x(clampTime(s.start)),
+        x2: x(clampTime(s.end)),
         y: laneY(s.laneId),
         href: `/conversations/${s.conversationId}${s.dispatchId ? `?turn=${s.dispatchId}` : ""}`,
-        label: `${clock(s.start)} ${s.label}, ${where(laneName(s.laneId))}. ${t.title}`,
+        label:
+          s.continuedFrom !== undefined
+            ? `continuing since ${when(s.continuedFrom)}: ${s.label}, ${where(laneName(s.laneId))}. ${t.title}`
+            : `${clock(s.start)} ${s.label}, ${where(laneName(s.laneId))}. ${t.title}`,
         stitch: s,
+        continuedFrom: s.continuedFrom,
       })),
     ),
     ...weave.knots.map((k) => ({
       key: `knot:${k.key}`,
       laneId: k.laneId,
-      x: x(k.since),
-      x2: x(k.since),
+      x: x(clampTime(k.since)),
+      x2: x(clampTime(k.since)),
       y: laneY(k.laneId),
       href: `/conversations/${k.conversationId}`,
-      label: `${clock(k.since)} ${k.label}, ${where(laneName(k.laneId))}. ${titleOf.get(k.conversationId) ?? ""}`.trim(),
+      label:
+        k.continuedFrom !== undefined
+          ? `waiting since ${when(k.continuedFrom)}: ${k.label}, ${where(laneName(k.laneId))}. ${titleOf.get(k.conversationId) ?? ""}`.trim()
+          : `${clock(k.since)} ${k.label}, ${where(laneName(k.laneId))}. ${titleOf.get(k.conversationId) ?? ""}`.trim(),
       knot: true,
+      continuedFrom: k.continuedFrom,
     })),
   ];
 
@@ -132,12 +195,12 @@ export function Weave({ weave, isToday, now }: { weave: WeaveModel; isToday: boo
           <rect key={lane.id} x={LABEL_W - 6} y={AXIS_H + i * LANE_H + 4} width={width - LABEL_W - PAD_R + 12} height={LANE_H - 8} rx="6" fill="var(--surface-2)" />
         ))}
         {ticks.map((t) => (
-          <g key={t.getTime()} transform={`translate(${x(t)},0)`}>
+          <g key={t.getTime()} data-tick={t.toISOString()} transform={`translate(${x(t)},0)`}>
             <line y1={AXIS_H - 6} y2={height} stroke="var(--line)" strokeWidth="1" />
             <text
               y={AXIS_H - 12}
-              textAnchor={x(t) > width - PAD_R - 30 ? "end" : x(t) < LABEL_W + 30 ? "start" : "middle"}
-              fontSize="12"
+              textAnchor={tickAnchor(x(t), axisLeft, axisRight)}
+              fontSize={TICK_FONT_PX}
               fill="var(--ink-3)"
               className="tabular-nums"
             >
@@ -164,7 +227,7 @@ export function Weave({ weave, isToday, now }: { weave: WeaveModel; isToday: boo
 
         {/* Threads: each conversation's path through its stitches. */}
         {weave.threads.map((t) => {
-          const pts = t.stitches.map((s) => ({ a: x(s.start), b: x(s.end), y: laneY(s.laneId) }));
+          const pts = t.stitches.map((s) => ({ a: x(clampTime(s.start)), b: x(clampTime(s.end)), y: laneY(s.laneId) }));
           let d = "";
           pts.forEach((p, i) => {
             if (i === 0) d += `M${p.a} ${p.y}`;
@@ -182,7 +245,7 @@ export function Weave({ weave, isToday, now }: { weave: WeaveModel; isToday: boo
         {weave.knots.map((k) => (
           <line
             key={k.key}
-            x1={x(k.since)}
+            x1={x(clampTime(k.since))}
             x2={x(Math.max(k.since, isToday ? now : weave.end))}
             y1={laneY(k.laneId)}
             y2={laneY(k.laneId)}
@@ -193,10 +256,10 @@ export function Weave({ weave, isToday, now }: { weave: WeaveModel; isToday: boo
         ))}
 
         {isToday && (
-          <g transform={`translate(${x(Math.min(now, weave.end))},0)`}>
+          <g data-now transform={`translate(${nowX},0)`}>
             <line y1={AXIS_H - 4} y2={height} stroke="var(--ink)" strokeDasharray="3 3" strokeWidth="1.2" />
-            <text y={10} textAnchor="end" fontSize="11" fontWeight="800" fill="var(--ink)">
-              now {clock(now)}
+            <text x={nowShift} y={10} textAnchor="end" fontSize={NOW_FONT_PX} fontWeight="800" fill="var(--ink)">
+              {nowLabel}
             </text>
           </g>
         )}
@@ -224,6 +287,11 @@ export function Weave({ weave, isToday, now }: { weave: WeaveModel; isToday: boo
               onMouseLeave={() => setTip(null)}
               onBlur={() => setTip(null)}
             >
+              {it.continuedFrom !== undefined && (
+                <text x={it.x + 4} y={it.y - 9} fontSize="11" fill="var(--ink-3)" aria-hidden="true">
+                  ↤
+                </text>
+              )}
               <rect
                 className="hit"
                 x={Math.min(it.x, it.x2) - 9}

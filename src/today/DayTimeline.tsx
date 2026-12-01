@@ -12,6 +12,12 @@ function clock(t: number) {
   return new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
+// Work that began before the day says which day, not just a clock time
+// that looks like today.
+function when(t: number) {
+  return new Date(t).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
 // The step that says most about a turn.
 const WEIGHT: Record<Stitch["kind"], number> = {
   failed: 7,
@@ -49,12 +55,23 @@ export function DayTimeline({ weave }: { weave: Weave }) {
     }
     return [...groups.entries()].map(([g, stitches]) => {
       const lead = stitches.reduce((a, b) => (WEIGHT[b.kind] >= WEIGHT[a.kind] ? b : a));
+      const continuing = stitches.find((s) => s.continuedFrom !== undefined);
+      // The date belongs to the step that continues from before the day:
+      // on the lead it reads "Since …"; on another step (an agent step that
+      // ran overnight, then a failure today) it dates that earlier work, not
+      // the failure and not the turn's own start, which may be earlier.
+      const summary =
+        continuing?.continuedFrom === undefined
+          ? lead.label
+          : continuing === lead
+            ? `Since ${when(continuing.continuedFrom)} · ${lead.label}`
+            : `${lead.label} · earlier work since ${when(continuing.continuedFrom)}`;
       return {
         key: `${t.conversationId}:${g}`,
         at: Math.max(...stitches.map((s) => s.end)),
         kind: lead.kind,
         title: t.title,
-        summary: lead.label,
+        summary,
         lane: laneById.get(lead.laneId),
         href: `/conversations/${t.conversationId}${lead.dispatchId ? `?turn=${lead.dispatchId}` : ""}`,
       };
@@ -65,7 +82,7 @@ export function DayTimeline({ weave }: { weave: Weave }) {
     at: k.since,
     kind: "knot",
     title: titleOf.get(k.conversationId) ?? "A conversation",
-    summary: k.label,
+    summary: k.continuedFrom !== undefined ? `Since ${when(k.continuedFrom)} · ${k.label}` : k.label,
     lane: laneById.get(k.laneId),
     href: `/conversations/${k.conversationId}`,
     knot: true,
