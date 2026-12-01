@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ConversationTask } from "../lib/api";
-import { drivingHold, heldSince, holderName } from "../lib/holds";
+import { drivingHold, heldSince, holderName, watchedFrom, watchHolds } from "../lib/holds";
 import { conversationStatus } from "../lib/status";
 import { formatRelativeTime } from "../lib/time";
 import { StatusMark } from "../ui/StatusMark";
@@ -15,6 +15,8 @@ function TaskRow({ task, workspace, refresh, live }: { task: ConversationTask; w
   const isCommand = task.kind === "command";
   const toggle = (which: "attach" | "terminal") => setOpen((o) => (o === which ? "none" : which));
   const hold = drivingHold(task.hold);
+  const watchers = watchHolds(task.watch_holds);
+  const watched = watchedFrom(watchers);
   return (
     <li className="flex flex-col gap-2 border-b border-line py-3 last:border-b-0">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -30,6 +32,7 @@ function TaskRow({ task, workspace, refresh, live }: { task: ConversationTask; w
           Driven from {holderName(hold.client_kind, hold.client_label)} since {heldSince(hold.acquired_at)}
         </p>
       )}
+      {watched && <p className="text-sm text-ink-2">{watched}</p>}
       {isCommand && task.command && (
         <code title={task.command} className="line-clamp-3 rounded-md bg-sunken px-2 py-1 font-mono text-xs break-all text-ink">
           {task.command}

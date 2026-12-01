@@ -20,7 +20,7 @@ const hold: TaskHold = {
   expires_at: new Date(Date.now() + 45_000).toISOString(),
 };
 
-function renderBanner(reply: () => Response, onTakenBack = vi.fn()) {
+function renderBanner(reply: () => Response, onTakenBack = vi.fn(), watchers: TaskHold[] = []) {
   localStorage.setItem("loomux.token", "tok");
   const calls: { url: string; init?: RequestInit }[] = [];
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -31,7 +31,7 @@ function renderBanner(reply: () => Response, onTakenBack = vi.fn()) {
   render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <HolderBanner hold={hold} onTakenBack={onTakenBack} />
+        <HolderBanner hold={hold} watchers={watchers} onTakenBack={onTakenBack} />
       </AuthProvider>
     </QueryClientProvider>,
   );
@@ -54,6 +54,15 @@ describe("HolderBanner", () => {
     );
     // What it means for a message sent now.
     expect(banner).toHaveTextContent("Loomux won't type into it until it's given back.");
+  });
+
+  it("names the watchers beside the holder, ignoring other holds", () => {
+    const watch: TaskHold = { ...hold, id: "w1", session_id: "s-watch", mode: "watch" };
+    renderBanner(() => new Response("{}"), undefined, [hold, watch]);
+    const banner = screen.getByRole("region", { name: "Driven from the terminal on laptop" });
+    expect(banner).toHaveTextContent("Watched from the terminal on laptop");
+    // The drive hold itself isn't named as a watcher.
+    expect(banner).not.toHaveTextContent(" and the terminal on laptop");
   });
 
   it("takes it back only once confirmed, with a release that names no hold", async () => {

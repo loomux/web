@@ -369,13 +369,19 @@ describe("releaseTask", () => {
 });
 
 // LOOM-274: the stream's task_hold (loomux/server LOOM-267) says a task
-// was taken, taken from its holder, or given back.
+// was taken, taken from its holder, or given back. LOOM-275: and a
+// watcher coming or going (watch_holds, LOOM-271).
 describe("the stream's task_hold", () => {
-  it("is passed on as it came", () => {
+  it("is passed on as it came, watch holds and all", () => {
     const events: StreamEvent[] = [];
+    const watch = {
+      id: "w1", task_id: "t1", session_id: "s1", client_kind: "tui", client_label: "laptop",
+      mode: "watch", prev_status: "running", ttl_seconds: 45,
+      acquired_at: "2026-11-20T13:02:00Z", renewed_at: "2026-11-20T13:02:30Z", expires_at: "2026-11-20T13:03:15Z",
+    };
     const stop = openConversationStream("t", "c1", { onEvent: (e) => events.push(e), onConnected: () => {}, onUnauthorized: () => {} });
-    sse.options!.onmessage({ event: "task_hold", data: JSON.stringify({ task_id: "t1", hold: null, ended_reason: "released" }) });
+    sse.options!.onmessage({ event: "task_hold", data: JSON.stringify({ task_id: "t1", hold: null, watch_holds: [watch] }) });
     stop();
-    expect(events).toEqual([{ type: "task_hold", data: { task_id: "t1", hold: null, ended_reason: "released" } }]);
+    expect(events).toEqual([{ type: "task_hold", data: { task_id: "t1", hold: null, watch_holds: [watch] } }]);
   });
 });

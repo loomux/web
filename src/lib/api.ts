@@ -122,6 +122,10 @@ export interface ConversationSummary {
   // (loomux/server LOOM-267). Left out when nobody does, and by servers
   // from before holds.
   held_by?: HeldBy | null;
+  // How many sessions watch one of its tasks read-only (loomux/server
+  // LOOM-271). Left out when nobody watches, and by older servers. A
+  // watcher is never held_by.
+  watchers?: number;
   // Its newest offer still waiting on a yes (LOOM-267). Left out when none.
   pending_confirmation_id?: string;
 }
@@ -143,7 +147,7 @@ export interface TaskHold {
   // The holder's client (tui, web, app; "" when unknown) and device.
   client_kind: string;
   client_label: string;
-  // drive; watch once watch holds exist (S10).
+  // drive (pauses automation) or watch (read-only, keeps it running).
   mode: string;
   prev_status: string;
   ttl_seconds: number;
@@ -184,6 +188,10 @@ export interface ConversationTask {
   // Its active drive hold: who drives it from a terminal (LOOM-267).
   // null when nobody does; absent from servers from before holds.
   hold?: TaskHold | null;
+  // Its active read-only watch holds, oldest first (loomux/server
+  // LOOM-271). [] when nobody watches; absent from older servers. A watch
+  // hold is never in `hold`.
+  watch_holds?: TaskHold[] | null;
 }
 
 // A prompt read off an agent's pane (LOOM-97): an approval, a question or
@@ -791,10 +799,13 @@ export interface TaskUpdateEvent {
 
 // SSE `task_hold` (LOOM-267): one of the conversation's tasks was taken
 // (hold), taken from its holder (hold, ended_reason taken_over) or given
-// back (hold null, ended_reason why).
+// back (hold null, ended_reason why); or a watcher came or went
+// (watch_holds changes, loomux/server LOOM-271). `ended_reason` is only
+// ever the drive hold's.
 export interface TaskHoldEvent {
   task_id: string;
   hold: TaskHold | null;
+  watch_holds?: TaskHold[];
   ended_reason?: string;
 }
 
