@@ -92,7 +92,7 @@ describe("DecisionCard", () => {
           id: "o2",
           kind: "create_target",
           target_name: "loom216-verify",
-          command: "plugin kubernetes (thewysekube); size small: 1 CPU, 2Gi memory, 10Gi disk; ephemeral; egress internet",
+          command: "plugin kubernetes (cluster-a); size small: 1 CPU, 2Gi memory, 10Gi disk; ephemeral; egress internet",
           status: "pending",
           created_at: iso(-1 * MIN),
           expires_at: iso(14 * MIN),
@@ -105,7 +105,7 @@ describe("DecisionCard", () => {
     const values = within(card).getAllByRole("definition").map((t) => t.textContent);
     expect(terms).toEqual(["Plugin", "Size", "Data", "Network"]);
     expect(values).toEqual([
-      "kubernetes (thewysekube)",
+      "kubernetes (cluster-a)",
       "small: 1 CPU, 2Gi memory, 10Gi disk",
       "Ephemeral: its files go when it is destroyed",
       "internet",

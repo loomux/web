@@ -35,7 +35,7 @@ function created(over: Partial<Target> = {}): Target {
     ssh_port: 2222,
     ssh_mode: "managed",
     ssh_proxy: "none",
-    plugin: aMachine({ status: "creating", status_reason: "pulling the image on node wyzerkube (for 1m20s)", egress: "trusted", size: "large" }),
+    plugin: aMachine({ status: "creating", status_reason: "pulling the image on node k8s-node-1 (for 1m20s)", egress: "trusted", size: "large" }),
     created_at: "2026-10-23T00:00:00Z",
     updated_at: "2026-10-23T00:00:00Z",
     ...over,
@@ -119,10 +119,10 @@ describe("MachineCreatePage", () => {
 
     // Then the machine's page follows it coming up, image pull included.
     const machine = await screen.findByRole("region", { name: "Machine" });
-    expect(machine).toHaveTextContent("Created by kubernetes · wysekube");
+    expect(machine).toHaveTextContent("Created by kubernetes · cluster-a");
     expect(machine).toHaveTextContent("large · keeps its data · trusted network");
     expect(within(machine).getByRole("list", { name: "Coming up" })).toHaveTextContent("Pulling the image");
-    expect(machine).toHaveTextContent("pulling the image on node wyzerkube");
+    expect(machine).toHaveTextContent("pulling the image on node k8s-node-1");
     expect(screen.queryByRole("region", { name: "Host key" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Signing in" })).toBeNull();
     expect(screen.getByRole("region", { name: "Delete this machine" })).toHaveTextContent("The machine is destroyed with its data");

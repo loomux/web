@@ -76,7 +76,7 @@ describe("describeDispatchError", () => {
   it("says when a usage limit resets (LOOM-109)", () => {
     const e = describeDispatchError(
       "agent_rate_limited",
-      'router: dispatch: agent "claude-code" on sc1 hit its usage limit, resets 5pm (Europe/Istanbul) (it shows "5-hour limit reached ∙ resets 5pm (Europe/Istanbul)"). Send your message again after the reset, or ask for a different agent',
+      'router: dispatch: agent "claude-code" on workhost hit its usage limit, resets 5pm (Europe/Istanbul) (it shows "5-hour limit reached ∙ resets 5pm (Europe/Istanbul)"). Send your message again after the reset, or ask for a different agent',
     );
     expect(e.message).toBe("The agent hit its usage limit. It resets 5pm (Europe/Istanbul).");
     expect(e.hint).toMatch(/after the reset/);

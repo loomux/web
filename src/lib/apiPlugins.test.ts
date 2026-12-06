@@ -24,11 +24,11 @@ describe("plugin API calls", () => {
   it("turns a 422 carrying the plugin into a PluginCheckError with it", async () => {
     const failed = aPlugin({ status: "error", status_reason: "can't reach the API server", check: { ok: false, problems: [{ code: "unreachable", message: "no route", severity: "error" }] } });
     const calls = serve(422, failed);
-    const err = await api.installPlugin("tok", { plugin: "kubernetes", source: "socket", label: "wysekube", config: { namespace: "a" } }).catch((e: unknown) => e);
+    const err = await api.installPlugin("tok", { plugin: "kubernetes", source: "socket", label: "cluster-a", config: { namespace: "a" } }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(PluginCheckError);
     expect((err as PluginCheckError).plugin.check?.problems[0].code).toBe("unreachable");
     expect((err as PluginCheckError).message).toBe("can't reach the API server");
-    expect(calls[0]).toMatchObject({ url: "/api/v1/plugins", method: "POST", body: { plugin: "kubernetes", source: "socket", label: "wysekube", config: { namespace: "a" } } });
+    expect(calls[0]).toMatchObject({ url: "/api/v1/plugins", method: "POST", body: { plugin: "kubernetes", source: "socket", label: "cluster-a", config: { namespace: "a" } } });
   });
 
   it("keeps a 422 with an {error} body (an unverified build, LOOM-218) a plain ApiError", async () => {

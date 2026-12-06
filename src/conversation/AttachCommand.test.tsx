@@ -102,7 +102,7 @@ describe("AttachCommand", () => {
       tmux_socket: "loomux-prod",
       attach_command: "tmux -L loomux-prod attach -t loomux-t",
     };
-    expect(attachCommand({ ...base, target: { id: "a", name: "jet01", kind: "local", host: "", user: "" } })).toBe(
+    expect(attachCommand({ ...base, target: { id: "a", name: "host-a", kind: "local", host: "", user: "" } })).toBe(
       "tmux -L loomux-prod attach -t loomux-t",
     );
     expect(attachCommand({ ...base, target: { id: "b", name: "box", kind: "remote", host: "box", user: "" } })).toBe(
