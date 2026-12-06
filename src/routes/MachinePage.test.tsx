@@ -245,7 +245,7 @@ const KEY = {
   id: "k-host-b",
   name: "host-b",
   type: "ssh-ed25519",
-  fingerprint: "SHA256:h0B6Z2+ALrf1Lw8zMJd3YcIfoWghKezavKnUwNyYk0w",
+  fingerprint: "SHA256:ExampleFingerprintExampleFingerprintExampl",
   public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKD6FO loomux-host-b",
 };
 

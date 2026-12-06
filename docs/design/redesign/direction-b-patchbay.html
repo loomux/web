@@ -563,7 +563,7 @@ function failedCard(f, ctx) {
     <div class="who">${state("fail", "Failed")}<span>claude-code in <b>infra-terraform</b> on kestrel</span></div>
     <div class="title">Bump terraform providers</div>
     <div class="q">The agent hit its usage limit. It resets at 5pm.</div>
-    <details class="raw"><summary>Details</summary><pre class="cmd">agent_rate_limited: claude-code reported "5-hour limit reached ∙ resets 5pm (Europe/Istanbul)"</pre></details>
+    <details class="raw"><summary>Details</summary><pre class="cmd">agent_rate_limited: claude-code reported "5-hour limit reached ∙ resets 5pm (UTC)"</pre></details>
     <div class="row"><button class="btn" data-act="failed-retry" data-ctx="${ctx}">Retry</button><span class="small muted">Retrying before 5pm will fail the same way.</span></div></section>`;
 }
 function olderCard(o) {
