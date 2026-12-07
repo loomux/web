@@ -353,7 +353,7 @@ describe("SSH access", () => {
   });
 
   it("holds a managed machine's host to a real name or address, as the server does", () => {
-    for (const host of ["wyzer", "wyzer.tail78a87c.ts.net", "10.0.0.7", "fd7a:115c:a1e0::1", "a-b.c-d"]) {
+    for (const host of ["host-b", "host-b.example.invalid", "10.0.0.7", "2001:db8::1", "a-b.c-d"]) {
       expect(validManagedHost(host), host).toBe(true);
     }
     for (const host of ["a_b", "a;id", "$(id)", "%h", "-x", "a..b", ".a", "a.", "a b", "[::1]", "a:22", "é.example", "a".repeat(64)]) {

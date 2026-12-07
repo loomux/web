@@ -42,9 +42,9 @@ describe("offer wording", () => {
   // LOOM-247: a create_target offer's command is the server's planSummary,
   // shown as the plan's parts.
   it("reads a machine offer's plan", () => {
-    const command = "plugin kubernetes (thewysekube); size small: 1 CPU, 2Gi memory, 10Gi disk; ephemeral; egress internet";
+    const command = "plugin kubernetes (cluster-a); size small: 1 CPU, 2Gi memory, 10Gi disk; ephemeral; egress internet";
     expect(machinePlan(confirmation({ kind: "create_target", target_name: "builds", command }))).toEqual([
-      { label: "Plugin", value: "kubernetes (thewysekube)" },
+      { label: "Plugin", value: "kubernetes (cluster-a)" },
       { label: "Size", value: "small: 1 CPU, 2Gi memory, 10Gi disk" },
       { label: "Data", value: "Ephemeral: its files go when it is destroyed" },
       { label: "Network", value: "internet" },

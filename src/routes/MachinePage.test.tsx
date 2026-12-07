@@ -242,17 +242,17 @@ describe("Machines", () => {
 
 // LOOM-138: machines that sign in with a key of their own.
 const KEY = {
-  id: "k-wyzer",
-  name: "wyzer",
+  id: "k-host-b",
+  name: "host-b",
   type: "ssh-ed25519",
-  fingerprint: "SHA256:h0B6Z2+ALrf1Lw8zMJd3YcIfoWghKezavKnUwNyYk0w",
-  public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKD6FO loomux-wyzer",
+  fingerprint: "SHA256:ExampleFingerprintExampleFingerprintExampl",
+  public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKD6FO loomux-host-b",
 };
 
-function wyzer(over: Partial<Target> = {}): Target {
+function hostB(over: Partial<Target> = {}): Target {
   return kestrel({
     id: "t-kestrel",
-    host: "wyzer.tail78a87c.ts.net",
+    host: "host-b.example.invalid",
     user: "orski",
     ssh_port: 0,
     ssh_mode: "managed",
@@ -271,7 +271,7 @@ const PLAN = {
   can_apply: true,
   problems: [],
   plan: {
-    host: "100.80.216.64",
+    host: "192.0.2.64",
     ssh_port: 22,
     user: "ci",
     ssh_proxy: "default",
@@ -299,14 +299,14 @@ describe("Signing in", () => {
   });
 
   it("shows a managed machine's next step and the line to add to authorized_keys", async () => {
-    serve(wyzer());
+    serve(hostB());
     renderAt("/machines/t-kestrel");
     const section = await screen.findByRole("region", { name: "Signing in" });
     const steps = within(section).getByRole("list", { name: "Getting it ready" });
     expect(within(steps).getByText("Trust its host key")).toHaveTextContent("(done)");
     expect(within(steps).getByText("Let Loomux in").closest("li")).toHaveAttribute("aria-current", "step");
     expect(within(section).getByLabelText("Line for authorized_keys")).toHaveTextContent(
-      "no-port-forwarding,no-agent-forwarding,no-X11-forwarding ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKD6FO loomux-wyzer",
+      "no-port-forwarding,no-agent-forwarding,no-X11-forwarding ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKD6FO loomux-host-b",
     );
     expect(section).toHaveTextContent("orski");
     expect(section).toHaveTextContent(KEY.fingerprint);
@@ -314,7 +314,7 @@ describe("Signing in", () => {
   });
 
   it("says an unpinned managed machine won't be connected to", async () => {
-    serve(wyzer({ pinned_host_keys: [], next_step: "pin_host_key" }));
+    serve(hostB({ pinned_host_keys: [], next_step: "pin_host_key" }));
     renderAt("/machines/t-kestrel");
     const hostKey = await screen.findByRole("region", { name: "Host key" });
     expect(hostKey).toHaveTextContent("Loomux won't connect until you pin");
@@ -322,14 +322,14 @@ describe("Signing in", () => {
   });
 
   it("says a ready machine is ready", async () => {
-    serve(wyzer({ ready: true, next_step: null }));
+    serve(hostB({ ready: true, next_step: null }));
     renderAt("/machines/t-kestrel");
     const section = await screen.findByRole("region", { name: "Signing in" });
     expect(within(section).getByRole("status")).toHaveTextContent("Ready");
   });
 
   it("replaces the key only after a second yes, sending the whole record back", async () => {
-    const calls = serve(wyzer());
+    const calls = serve(hostB());
     renderAt("/machines/t-kestrel");
     await userEvent.click(await screen.findByRole("button", { name: "Replace key" }));
     expect(calls.some((c) => c.method === "PUT")).toBe(false);
@@ -338,7 +338,7 @@ describe("Signing in", () => {
     expect(calls.find((c) => c.method === "PUT")!.body).toMatchObject({
       generate_ssh_key: true,
       name: "kestrel",
-      host: "wyzer.tail78a87c.ts.net",
+      host: "host-b.example.invalid",
       user: "orski",
       purpose: "work",
       ssh_proxy: "default",
@@ -346,7 +346,7 @@ describe("Signing in", () => {
   });
 
   it("shows the connection test step by step", async () => {
-    serve(wyzer(), {
+    serve(hostB(), {
       "POST /targets/t-kestrel/test": () =>
         jsonResponse({ target_id: "t-kestrel", reachable: false, latency_ms: 0, host_key_problem: false, error: "x", steps: AUTH_FAILED_STEPS }),
     });
@@ -364,13 +364,13 @@ describe("Signing in", () => {
       "POST /targets/t-kestrel/migrate-ssh": (body) =>
         body?.dry_run
           ? jsonResponse(PLAN)
-          : jsonResponse({ ...PLAN, dry_run: false, applied: true, target: wyzer({ ready: true, next_step: null }) }),
+          : jsonResponse({ ...PLAN, dry_run: false, applied: true, target: hostB({ ready: true, next_step: null }) }),
     });
     renderAt("/machines/t-kestrel");
     await userEvent.click(await screen.findByRole("button", { name: "Check moving it to a key of its own" }));
     const section = screen.getByRole("region", { name: "Signing in" });
     expect(await within(section).findByText("Ready to move.")).toBeInTheDocument();
-    expect(section).toHaveTextContent("ci@100.80.216.64");
+    expect(section).toHaveTextContent("ci@192.0.2.64");
     expect(section).toHaveTextContent("/home/loomux/.ssh/id_ed25519");
     expect(section).toHaveTextContent("SHA256:UE8eCo7w");
     expect(calls.filter((c) => c.url.endsWith("/migrate-ssh")).map((c) => c.body)).toEqual([{ dry_run: true }]);
@@ -412,17 +412,17 @@ describe("Signing in", () => {
   it("registers a machine with a key of its own by default", async () => {
     const calls = serve(kestrel(), {
       "GET /ssh-keys": () => jsonResponse({ ssh_keys: [] }),
-      "POST /targets": (body) => jsonResponse({ ...wyzer(), id: "t-new", name: String(body?.name) }, 201),
+      "POST /targets": (body) => jsonResponse({ ...hostB(), id: "t-new", name: String(body?.name) }, 201),
     });
     const router = renderAt("/machines/new");
     await screen.findByRole("radio", { name: "A key of its own" });
-    await userEvent.type(screen.getByLabelText("Name"), "wyzer");
-    await userEvent.type(screen.getByLabelText("Host"), "wyzer.tail78a87c.ts.net");
+    await userEvent.type(screen.getByLabelText("Name"), "host-b");
+    await userEvent.type(screen.getByLabelText("Host"), "host-b.example.invalid");
     await userEvent.type(screen.getByLabelText("User"), "orski");
     await userEvent.click(screen.getByRole("switch", { name: /Through the server's proxy/ }));
     await userEvent.click(screen.getByRole("button", { name: "Register machine" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/machines/t-new"));
-    expect(calls.find((c) => c.method === "POST")!.body).toMatchObject({ generate_ssh_key: true, ssh_proxy: "none", host: "wyzer.tail78a87c.ts.net" });
+    expect(calls.find((c) => c.method === "POST")!.body).toMatchObject({ generate_ssh_key: true, ssh_proxy: "none", host: "host-b.example.invalid" });
   });
 
   it("refuses an alias as a managed machine's host before sending anything, but not for the SSH config", async () => {
@@ -453,7 +453,7 @@ describe("Machines list and signing in", () => {
   });
 
   it("says what a managed machine still needs, and which machines use the server's SSH config", async () => {
-    serve(wyzer());
+    serve(hostB());
     renderAt("/machines");
     expect(await screen.findByRole("region", { name: "kestrel" })).toHaveTextContent("Setup: let Loomux in");
   });
@@ -530,7 +530,7 @@ describe("Signing in, edge cases (#89 review)", () => {
   });
 
   it("highlights no step it doesn't know, and says to test", async () => {
-    serve(wyzer({ next_step: "something_new" }));
+    serve(hostB({ next_step: "something_new" }));
     renderAt("/machines/t-kestrel");
     const steps = await screen.findByRole("list", { name: "Getting it ready" });
     expect(within(steps).queryAllByRole("listitem").some((li) => li.getAttribute("aria-current") === "step")).toBe(false);
@@ -540,7 +540,7 @@ describe("Signing in, edge cases (#89 review)", () => {
   it("keeps saying a machine moved after it turns managed", async () => {
     let migrated = false;
     serve(kestrel({ ssh_mode: "config" }), {
-      "GET /targets": () => jsonResponse({ targets: [migrated ? wyzer({ ready: true, next_step: null }) : kestrel({ ssh_mode: "config" })] }),
+      "GET /targets": () => jsonResponse({ targets: [migrated ? hostB({ ready: true, next_step: null }) : kestrel({ ssh_mode: "config" })] }),
       "POST /targets/t-kestrel/migrate-ssh": (body) => {
         if (body?.dry_run) return jsonResponse(PLAN);
         migrated = true;
@@ -578,7 +578,7 @@ describe("Signing in, edge cases (#89 review)", () => {
   });
 
   it("warns that changing a managed machine's address means pinning again, and saves without touching its key", async () => {
-    const calls = serve(wyzer());
+    const calls = serve(hostB());
     renderAt("/machines/t-kestrel");
     expect(await screen.findByText(/pin its host key again/)).toBeInTheDocument();
     await userEvent.clear(screen.getByLabelText("User"));
@@ -592,7 +592,7 @@ describe("Signing in, edge cases (#89 review)", () => {
   });
 
   it("shows the steps when tmux failed on a reachable machine", async () => {
-    serve(wyzer(), {
+    serve(hostB(), {
       "POST /targets/t-kestrel/test": () =>
         jsonResponse({
           target_id: "t-kestrel", reachable: true, latency_ms: 12, host_key_problem: false,

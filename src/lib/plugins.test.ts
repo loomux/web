@@ -61,7 +61,7 @@ describe("pluginState", () => {
 describe("machinePhase", () => {
   it("follows a machine coming up, the image pull included", () => {
     expect(machinePhase(aMachine({ status: "creating" }))).toMatchObject({ label: "Creating", busy: true, step: 0, pulling: false });
-    expect(machinePhase(aMachine({ status: "creating", status_reason: "pulling the image on node wyzerkube (for 2m10s)" }))).toMatchObject({
+    expect(machinePhase(aMachine({ status: "creating", status_reason: "pulling the image on node k8s-node-1 (for 2m10s)" }))).toMatchObject({
       label: "Pulling the image",
       pulling: true,
     });

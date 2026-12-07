@@ -63,7 +63,7 @@ describe("PluginsPage", () => {
       available: [aCatalogEntry()],
     });
     renderPage();
-    const k8s = await screen.findByRole("listitem", { name: "wysekube" });
+    const k8s = await screen.findByRole("listitem", { name: "cluster-a" });
     expect(k8s).toHaveTextContent("Running, with warnings");
     expect(k8s).toHaveTextContent("Part of this Loomux release");
     expect(k8s).toHaveTextContent("NetworkPolicy isn't enforced on this cluster");
@@ -85,9 +85,9 @@ describe("PluginsPage", () => {
       handlers: { "PUT /plugins/p-1/config": (body) => json({ ...stored, config: { ...stored.config, ...(body?.config as object) } }) },
     });
     const { container } = renderPage();
-    const card = await screen.findByRole("listitem", { name: "wysekube" });
+    const card = await screen.findByRole("listitem", { name: "cluster-a" });
     await user.click(within(card).getByRole("button", { name: "Configure" }));
-    const form = within(card).getByRole("form", { name: "Configure wysekube" });
+    const form = within(card).getByRole("form", { name: "Configure cluster-a" });
     const kube = within(form).getByLabelText(/Kubeconfig/);
     expect(kube).toHaveValue("");
     expect(form).toHaveTextContent("Set. Leave empty to keep it");
@@ -100,7 +100,7 @@ describe("PluginsPage", () => {
 
     // Typed, then cleared from the page once sent.
     await user.click(within(card).getByRole("button", { name: "Configure" }));
-    const again = within(card).getByRole("form", { name: "Configure wysekube" });
+    const again = within(card).getByRole("form", { name: "Configure cluster-a" });
     await user.type(within(again).getByLabelText(/Kubeconfig/), "apiVersion: v1{enter}kind: Config");
     await user.click(within(again).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(calls.filter((c) => c.method === "PUT")).toHaveLength(2));
@@ -109,7 +109,7 @@ describe("PluginsPage", () => {
 
     // Clear: an explicit empty string.
     await user.click(within(card).getByRole("button", { name: "Configure" }));
-    const third = within(card).getByRole("form", { name: "Configure wysekube" });
+    const third = within(card).getByRole("form", { name: "Configure cluster-a" });
     await user.click(within(third).getByRole("button", { name: "Clear" }));
     expect(third).toHaveTextContent("The saved value will be erased.");
     await user.click(within(third).getByRole("button", { name: "Save" }));
@@ -173,15 +173,15 @@ describe("PluginsPage", () => {
     const user = userEvent.setup();
     const calls = serve({ installed: [aPlugin({ machines: 2 })], available: [], handlers: { "DELETE /plugins/p-1?targets=destroy": () => json(null, 204) } });
     renderPage();
-    const card = await screen.findByRole("listitem", { name: "wysekube" });
+    const card = await screen.findByRole("listitem", { name: "cluster-a" });
     await user.click(within(card).getByRole("button", { name: "Uninstall" }));
-    const group = within(card).getByRole("group", { name: "Uninstall wysekube" });
+    const group = within(card).getByRole("group", { name: "Uninstall cluster-a" });
     expect(group).toHaveTextContent("It made 2 machines");
     const go = within(group).getByRole("button", { name: /Uninstall/ });
     expect(go).toBeDisabled();
     await user.click(within(group).getByLabelText(/Destroy them/));
     expect(within(group).getByRole("button", { name: "Uninstall and destroy 2" })).toBeDisabled();
-    await user.type(within(group).getByRole("textbox"), "wysekube");
+    await user.type(within(group).getByRole("textbox"), "cluster-a");
     await user.click(within(group).getByRole("button", { name: "Uninstall and destroy 2" }));
     await waitFor(() => expect(calls.some((c) => c.method === "DELETE")).toBe(true));
     expect(calls.find((c) => c.method === "DELETE")!.url).toBe("/plugins/p-1?targets=destroy");
@@ -191,9 +191,9 @@ describe("PluginsPage", () => {
     const user = userEvent.setup();
     const calls = serve({ installed: [aPlugin()], handlers: { "DELETE /plugins/p-1": () => json(null, 204) } });
     renderPage();
-    const card = await screen.findByRole("listitem", { name: "wysekube" });
+    const card = await screen.findByRole("listitem", { name: "cluster-a" });
     await user.click(within(card).getByRole("button", { name: "Uninstall" }));
-    await user.click(within(card).getByRole("button", { name: "Uninstall wysekube" }));
+    await user.click(within(card).getByRole("button", { name: "Uninstall cluster-a" }));
     await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.url === "/plugins/p-1")).toBe(true));
   });
 

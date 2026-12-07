@@ -6,7 +6,7 @@ export function aPlugin(over: Partial<Plugin> = {}): Plugin {
   return {
     id: "p-1",
     name: "kubernetes",
-    label: "wysekube",
+    label: "cluster-a",
     version: "0.4.0",
     available_version: "0.4.0",
     protocol: "loomux-plugin/1",
@@ -33,7 +33,7 @@ export function aMachine(over: Partial<TargetPlugin> = {}): TargetPlugin {
   return {
     id: "p-1",
     name: "kubernetes",
-    label: "wysekube",
+    label: "cluster-a",
     version: "0.4.0",
     environment_id: "k7f3q2",
     status: "running",
