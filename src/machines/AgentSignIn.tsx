@@ -47,6 +47,10 @@ export function AgentSignIn({
   const [generation, setGeneration] = useState(0);
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState<Error | null>(null);
+  // The sign-in ended signed in (or found the agent signed in already).
+  // A later check that finds it needing a sign-in again brings the button
+  // back; an open sign-in's panel stays whatever the list says.
+  const [finished, setFinished] = useState(false);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -63,6 +67,10 @@ export function AgentSignIn({
       if (!mounted.current) return;
       setResult(r);
       setGeneration((g) => g + 1);
+      setFinished(!r.agent.auth?.sign_in);
+      // The answer is the agent's newest state: the row shows it, without
+      // the login URL, which stays in this component alone.
+      onAgents([withoutLoginURL(r.agent)]);
     } catch (e) {
       if (mounted.current) setOpenError(e as Error);
     } finally {
@@ -78,7 +86,7 @@ export function AgentSignIn({
     </p>
   );
 
-  if (!result) {
+  if (!result || (finished && needsSignIn(agent))) {
     if (!needsSignIn(agent)) return null;
     return (
       <>
@@ -115,9 +123,16 @@ export function AgentSignIn({
       onAgents={onAgents}
       restart={() => void open(true)}
       restarting={opening}
+      onSignedIn={() => setFinished(true)}
       error={error}
     />
   );
+}
+
+function withoutLoginURL(a: TargetAgent): TargetAgent {
+  if (!a.auth?.sign_in?.login_url) return a;
+  const { login_url: _url, ...signIn } = a.auth.sign_in;
+  return { ...a, auth: { ...a.auth, sign_in: signIn } };
 }
 
 function SignInPanel({
@@ -126,6 +141,7 @@ function SignInPanel({
   onAgents,
   restart,
   restarting,
+  onSignedIn,
   error,
 }: {
   target: Target;
@@ -133,6 +149,7 @@ function SignInPanel({
   onAgents: (agents: TargetAgent[]) => void;
   restart: () => void;
   restarting: boolean;
+  onSignedIn: () => void;
   error: React.ReactNode;
 }) {
   const agent = result.agent;
@@ -142,6 +159,13 @@ function SignInPanel({
   // anything else isn't made a link.
   const loginURL = session.login_url?.startsWith("https://") ? session.login_url : undefined;
   const finished = wait.outcome.kind === "signed_in";
+  const signedIn = useRef(onSignedIn);
+  useEffect(() => {
+    signedIn.current = onSignedIn;
+  });
+  useEffect(() => {
+    if (finished) signedIn.current();
+  }, [finished]);
 
   return (
     <div

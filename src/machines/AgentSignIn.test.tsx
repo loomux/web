@@ -316,6 +316,31 @@ describe("Agent sign-in (LOOM-344)", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("claude-code on build is already signed in (claude.ai): nothing to open.");
   });
 
+  it("offers the sign-in again when a later check finds the agent signed out", async () => {
+    const calls = serve({ probes: ["probe-closed", "probe-signed-in", "probe-closed"], signIns: ["signin-opened"] });
+    const panel = await openSignIn();
+    await tick();
+    expect(within(panel).getByRole("status")).toHaveTextContent("Signed in: claude-code on build is signed in now.");
+    // Signed out again, found by a manual check.
+    await user.click(screen.getByRole("button", { name: "Check agents and health" }));
+    expect(probesOf(calls)).toBe(3);
+    const row = screen.getByText("claude-code").closest("li")!;
+    expect(await within(row).findByRole("button", { name: "Sign in claude-code" })).toBeInTheDocument();
+    expect(within(row).getByText("installed, signed out")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Signing in claude-code" })).not.toBeInTheDocument();
+  });
+
+  it("shows the sign-in's answer in the row, without its login URL", async () => {
+    serve({ probes: ["probe-closed"], signIns: ["signin-already-signed-in"] });
+    renderHealth();
+    await user.click(screen.getByRole("button", { name: "Check agents and health" }));
+    await user.click(await screen.findByRole("button", { name: "Sign in claude-code" }));
+    const row = (await screen.findByRole("status")).closest("li")!;
+    // The row was signed out; the answer says signed in.
+    expect(within(row).getByText("installed, 2.1.332 (Claude Code)")).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Sign in claude-code" })).not.toBeInTheDocument();
+  });
+
   it("says why a sign-in couldn't open", async () => {
     serve({ probes: ["probe-closed"], signIns: ["signin-not-installed"] });
     renderHealth();
