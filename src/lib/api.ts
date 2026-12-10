@@ -1123,8 +1123,8 @@ export const api = {
     throw await apiError(res);
   },
 
-  probeTarget: (token: string, targetId: string) =>
-    request<TargetProbeResult>(`/targets/${encodeURIComponent(targetId)}/probe`, token, { method: "POST" }),
+  probeTarget: (token: string, targetId: string, signal?: AbortSignal) =>
+    request<TargetProbeResult>(`/targets/${encodeURIComponent(targetId)}/probe`, token, { method: "POST", signal }),
 
   // Opens the agent's own sign-in in a tmux session on the machine, or
   // hands back the one open (restart: a fresh one, also for a signed-in

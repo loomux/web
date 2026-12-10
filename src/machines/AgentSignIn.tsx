@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
 import { ApiError, type AgentSignInResult, type Target, type TargetAgent } from "../lib/api";
 import {
   attachChoices,
@@ -40,17 +39,42 @@ export function AgentSignIn({
   onAgents: (agents: TargetAgent[]) => void;
 }) {
   const apiClient = useApiClient();
+  // The sign-in answer, with its login URL, is kept here and nowhere else
+  // (not in a query or mutation cache). generation counts the answers, so
+  // a restart is always a new panel with a new wait, even if the server
+  // handed back the same session.
   const [result, setResult] = useState<AgentSignInResult | null>(null);
-  const open = useMutation({
-    mutationFn: (restart: boolean) => apiClient.signInAgent(target.id, agent.agent_type, restart),
-    onSuccess: setResult,
-  });
+  const [generation, setGeneration] = useState(0);
+  const [opening, setOpening] = useState(false);
+  const [openError, setOpenError] = useState<Error | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
-  const error = open.isError && (
+  async function open(restart: boolean) {
+    setOpening(true);
+    setOpenError(null);
+    try {
+      const r = await apiClient.signInAgent(target.id, agent.agent_type, restart);
+      if (!mounted.current) return;
+      setResult(r);
+      setGeneration((g) => g + 1);
+    } catch (e) {
+      if (mounted.current) setOpenError(e as Error);
+    } finally {
+      if (mounted.current) setOpening(false);
+    }
+  }
+
+  const error = openError && (
     <p role="alert" className="basis-full text-sm text-bad">
-      {open.error instanceof ApiError && open.error.status === 501
+      {openError instanceof ApiError && openError.status === 501
         ? "This server can't open agent sign-ins."
-        : `Couldn't open the sign-in: ${(open.error as Error).message}`}
+        : `Couldn't open the sign-in: ${openError.message}`}
     </p>
   );
 
@@ -60,11 +84,11 @@ export function AgentSignIn({
       <>
         <Button
           size="sm"
-          isDisabled={open.isPending}
-          isPending={open.isPending}
+          isDisabled={opening}
+          isPending={opening}
           pendingLabel="Opening…"
           aria-label={`Sign in ${agent.agent_type}`}
-          onPress={() => open.mutate(false)}
+          onPress={() => void open(false)}
         >
           Sign in
         </Button>
@@ -85,12 +109,12 @@ export function AgentSignIn({
   return (
     <SignInPanel
       // A restart is a new sign-in: its wait starts over.
-      key={`${session.tmux_session} ${session.started_at}`}
+      key={generation}
       target={target}
       result={result}
       onAgents={onAgents}
-      restart={() => open.mutate(true)}
-      restarting={open.isPending}
+      restart={() => void open(true)}
+      restarting={opening}
       error={error}
     />
   );
@@ -189,7 +213,10 @@ interface Wait {
 
 // Re-probes the machine every SIGN_IN_POLL_MS for SIGN_IN_WAIT_MS, until
 // the sign-in shows signed in, failed or closed (judgeSignIn), and hands
-// each probe's agents to onAgents. A hidden tab skips its probes.
+// each probe's agents to onAgents. As `loomuxd agents sign-in -wait`: no
+// probe starts at the deadline, and one in flight is cut off there (and
+// when the panel goes). A hidden tab skips its probes. A probe without the
+// agent changes nothing.
 function useSignInWait(targetId: string, initial: TargetAgent, onAgents: (agents: TargetAgent[]) => void): Wait {
   const apiClient = useApiClient();
   const report = useRef(onAgents);
@@ -205,25 +232,38 @@ function useSignInWait(targetId: string, initial: TargetAgent, onAgents: (agents
     if (isSignedIn(initial)) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let inFlight: AbortController | undefined;
     const deadline = Date.now() + SIGN_IN_WAIT_MS;
     const next = () => {
-      const left = deadline - Date.now();
-      if (left <= 0) setTimedOut(true);
-      else timer = setTimeout(() => void check(), Math.min(SIGN_IN_POLL_MS, left));
+      timer = setTimeout(() => void check(), Math.max(0, Math.min(SIGN_IN_POLL_MS, deadline - Date.now())));
     };
     const check = async () => {
+      if (Date.now() >= deadline) {
+        setTimedOut(true);
+        return;
+      }
       if (document.visibilityState !== "hidden") {
+        const ctl = new AbortController();
+        inFlight = ctl;
+        const cutOff = setTimeout(() => ctl.abort(), deadline - Date.now());
         try {
-          const r = await apiClient.probeTarget(targetId);
+          const r = await apiClient.probeTarget(targetId, ctl.signal);
           if (stopped) return;
           report.current(r.agents);
           setLastError(null);
-          const o = judgeSignIn(initial, r.agents.find((a) => a.agent_type === initial.agent_type));
-          setOutcome(o);
-          if (o.kind !== "waiting") return;
+          const current = r.agents.find((a) => a.agent_type === initial.agent_type);
+          if (current) {
+            const o = judgeSignIn(initial, current);
+            setOutcome(o);
+            if (o.kind !== "waiting") return;
+          }
         } catch (e) {
           if (stopped) return;
-          setLastError((e as Error).message);
+          // Cut off at the deadline: not a failed check.
+          if (!ctl.signal.aborted) setLastError((e as Error).message);
+        } finally {
+          clearTimeout(cutOff);
+          inFlight = undefined;
         }
       }
       if (!stopped) next();
@@ -232,6 +272,7 @@ function useSignInWait(targetId: string, initial: TargetAgent, onAgents: (agents
     return () => {
       stopped = true;
       clearTimeout(timer);
+      inFlight?.abort();
     };
   }, [apiClient, targetId, initial, round]);
 

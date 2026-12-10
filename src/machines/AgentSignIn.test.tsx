@@ -47,15 +47,32 @@ interface Call {
 
 // Serves the machine's probe answers in turn (the last one repeats) and
 // the sign-in answers in turn.
+const aborted = { n: 0 };
+
 function serve({ probes, signIns }: { probes: string[]; signIns: string[] }) {
   const calls: Call[] = [];
+  aborted.n = 0;
   let p = 0;
   let s = 0;
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input).replace("/api/v1", "");
     const method = init?.method ?? "GET";
     calls.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-    if (method === "POST" && url === "/targets/t-build/probe") return answer(probes[Math.min(p++, probes.length - 1)]);
+    if (method === "POST" && url === "/targets/t-build/probe") {
+      const name = probes[Math.min(p++, probes.length - 1)];
+      // A probe that never answers until it is cut off.
+      if (name === "stall") {
+        return new Promise<Response>((_, reject) =>
+          init?.signal?.addEventListener("abort", () => {
+            aborted.n++;
+            reject(new DOMException("aborted", "AbortError"));
+          }),
+        );
+      }
+      // A probe without the agent.
+      if (name === "no-agent") return new Response(JSON.stringify({ health: null, agents: [] }), { status: 200 });
+      return answer(name);
+    }
     if (method === "POST" && url === "/targets/t-build/agents/claude-code/sign-in") return answer(signIns[Math.min(s++, signIns.length - 1)]);
     if (method === "GET" && url === "/targets") return new Response(JSON.stringify({ targets: [build] }), { status: 200 });
     return new Response(JSON.stringify({ error: "not found" }), { status: 404 });
@@ -66,7 +83,7 @@ function serve({ probes, signIns }: { probes: string[]; signIns: string[] }) {
 function renderHealth() {
   localStorage.setItem("loomux.token", "tok");
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  render(
+  return render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <HealthActions target={build} />
@@ -188,6 +205,59 @@ describe("Agent sign-in (LOOM-344)", () => {
     expect(calls.filter((c) => c.url.endsWith("/sign-in")).map((c) => c.body)).toEqual([{ restart: false }, { restart: true }]);
   });
 
+  it("starts a new wait after a restart, even for the same session", async () => {
+    const calls = serve({ probes: ["probe-closed", "probe-failed", "probe-waiting", "probe-signed-in"], signIns: ["signin-opened"] });
+    const panel = await openSignIn();
+    await tick();
+    expect(within(panel).getByRole("alert")).toHaveTextContent("The sign-in didn't work");
+    await user.click(within(panel).getByRole("button", { name: "Start the sign-in again" }));
+    await screen.findByText(/Waiting for the sign-in to finish/);
+    const again = screen.getByRole("group", { name: "Signing in claude-code" });
+    expect(within(again).queryByRole("alert")).not.toBeInTheDocument();
+    await tick();
+    expect(within(again).getByRole("status")).toHaveTextContent("Waiting for the sign-in to finish");
+    await tick();
+    expect(within(again).getByRole("status")).toHaveTextContent("Signed in: claude-code on build is signed in now.");
+    expect(probesOf(calls)).toBe(4);
+  });
+
+  it("cuts a stalled probe off at the deadline", async () => {
+    const calls = serve({ probes: ["probe-closed", "stall"], signIns: ["signin-opened"] });
+    const panel = await openSignIn();
+    await tick();
+    expect(probesOf(calls)).toBe(2);
+    await tick(SIGN_IN_WAIT_MS);
+    expect(aborted.n).toBe(1);
+    expect(within(panel).getByRole("status")).toHaveTextContent("Still waiting: claude-code on build is signed out.");
+    expect(within(panel).getByRole("status")).not.toHaveTextContent("the last check failed");
+    expect(probesOf(calls)).toBe(2);
+  });
+
+  it("keeps what it knew when a probe doesn't list the agent", async () => {
+    serve({ probes: ["probe-closed", "probe-failed", "no-agent"], signIns: ["signin-reused-no-url"] });
+    const panel = await openSignIn();
+    // The reused sign-in started expired; then a probe without the agent.
+    await tick();
+    expect(within(panel).getByRole("alert")).toHaveTextContent("credentials were refused");
+  });
+
+  it("doesn't probe from a hidden tab, and stops when the panel goes", async () => {
+    const calls = serve({ probes: ["probe-closed", "probe-waiting"], signIns: ["signin-opened"] });
+    const view = renderHealth();
+    await user.click(screen.getByRole("button", { name: "Check agents and health" }));
+    await user.click(await screen.findByRole("button", { name: "Sign in claude-code" }));
+    await screen.findByRole("group", { name: "Signing in claude-code" });
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    await tick(SIGN_IN_POLL_MS * 3);
+    expect(probesOf(calls)).toBe(1);
+    visibility.mockRestore();
+    await tick();
+    expect(probesOf(calls)).toBe(2);
+    view.unmount();
+    await tick(SIGN_IN_POLL_MS * 3);
+    expect(probesOf(calls)).toBe(2);
+  });
+
   it("reports the session closing while still signed out", async () => {
     serve({ probes: ["probe-closed"], signIns: ["signin-opened"] });
     const panel = await openSignIn();
@@ -201,7 +271,8 @@ describe("Agent sign-in (LOOM-344)", () => {
     await tick(SIGN_IN_WAIT_MS);
     expect(within(panel).getByRole("status")).toHaveTextContent("Still waiting: claude-code on build is signed out.");
     const probes = probesOf(calls);
-    expect(probes).toBe(1 + SIGN_IN_WAIT_MS / SIGN_IN_POLL_MS);
+    // Every 5 s before the deadline, none at it (as loomuxd), after the list's own.
+    expect(probes).toBe(1 + SIGN_IN_WAIT_MS / SIGN_IN_POLL_MS - 1);
     await tick(SIGN_IN_POLL_MS * 2);
     expect(probesOf(calls)).toBe(probes);
     await user.click(within(panel).getByRole("button", { name: "Keep waiting" }));
