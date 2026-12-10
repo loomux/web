@@ -23,6 +23,7 @@ export function CopyText({ text, label }: { text: string; label: string }) {
     setTimeout(() => setCopied(null), 2500);
   }
 
+  const word = copied === "copied" ? "Copied" : copied === "selected" ? "Selected" : "Copy";
   return (
     <div className="flex items-stretch overflow-hidden rounded-control bg-pane">
       <code
@@ -34,10 +35,12 @@ export function CopyText({ text, label }: { text: string; label: string }) {
       </code>
       <button
         type="button"
+        // Which field, for a screen reader: several can sit together.
+        aria-label={`${word} ${label}`}
         onClick={() => void copy()}
         className="min-h-10 shrink-0 border-l border-pane-dim/40 px-3 text-sm font-bold text-pane-ink hover:text-pane-hi"
       >
-        {copied === "copied" ? "Copied" : copied === "selected" ? "Selected" : "Copy"}
+        {word}
       </button>
     </div>
   );
