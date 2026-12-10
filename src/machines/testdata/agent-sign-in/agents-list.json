@@ -1,0 +1,23 @@
+{
+  "body": {
+    "agents": [
+      {
+        "agent_type": "claude-code",
+        "auth": {
+          "state": "logged_out"
+        },
+        "auth_status": "logged_out",
+        "available": true,
+        "checked_at": "2026-12-10T11:58:59Z",
+        "path": "/usr/local/bin/claude",
+        "version": "2.1.332 (Claude Code)"
+      },
+      {
+        "agent_type": "codex",
+        "available": false,
+        "checked_at": "2026-12-10T11:58:59Z"
+      }
+    ]
+  },
+  "status": 200
+}

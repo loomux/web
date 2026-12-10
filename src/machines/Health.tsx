@@ -1,9 +1,12 @@
+import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError, type Target, type TargetAgent, type TargetTestResult, type TestStep } from "../lib/api";
+import { isSignedIn, stateWords } from "../lib/agentSignIn";
 import { formatRelativeTime } from "../lib/time";
 import { useApiClient } from "../lib/useApiClient";
 import { Button } from "../ui/Button";
 import { StatusShapeIcon } from "../ui/StatusMark";
+import { AgentSignIn } from "./AgentSignIn";
 
 function bytes(n: number) {
   const gb = n / 1e9;
@@ -73,13 +76,21 @@ function unavailable(err: unknown) {
 }
 
 // Test connection (the onboarding check) and Probe now (health and agent
-// CLIs, recorded), with what each found.
+// CLIs, recorded), with what each found. The agents found can be signed
+// in from here (LOOM-344); a sign-in's re-checks keep the list current.
 export function HealthActions({ target }: { target: Target }) {
   const apiClient = useApiClient();
   const queryClient = useQueryClient();
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["targets"] });
+  const [agents, setAgents] = useState<TargetAgent[] | null>(null);
   const test = useMutation({ mutationFn: () => apiClient.testTarget(target.id), onSuccess: refresh });
-  const probe = useMutation({ mutationFn: () => apiClient.probeTarget(target.id), onSuccess: refresh });
+  const probe = useMutation({
+    mutationFn: () => apiClient.probeTarget(target.id),
+    onSuccess: (r) => {
+      setAgents(r.agents);
+      refresh();
+    },
+  });
 
   return (
     <div className="flex flex-col gap-3">
@@ -104,7 +115,7 @@ export function HealthActions({ target }: { target: Target }) {
           {unavailable(test.error) ? "This server can't test connections." : `Couldn't run the test: ${(test.error as Error).message}`}
         </p>
       )}
-      {probe.data && <AgentList agents={probe.data.agents} />}
+      {agents && <AgentList target={target} agents={agents} onAgents={setAgents} />}
       {probe.isError && (
         <p role="alert" className="text-sm text-bad">
           Couldn't check the machine: {(probe.error as Error).message}
@@ -114,21 +125,32 @@ export function HealthActions({ target }: { target: Target }) {
   );
 }
 
-function AgentList({ agents }: { agents: TargetAgent[] }) {
+// An installed agent in words: its version, or what its sign-in needs.
+function agentWords(a: TargetAgent): string {
+  if (!a.available) return "not installed";
+  const state = a.auth?.state ?? a.auth_status;
+  if (state && state !== "unknown" && !isSignedIn(a)) return `installed, ${stateWords(state)}`;
+  return `installed${a.version ? `, ${a.version}` : ""}`;
+}
+
+function AgentList({
+  target,
+  agents,
+  onAgents,
+}: {
+  target: Target;
+  agents: TargetAgent[];
+  onAgents: (agents: TargetAgent[]) => void;
+}) {
   if (agents.length === 0) return <p className="text-sm text-ink-2">No agent CLIs found on this machine.</p>;
   return (
-    <ul aria-label="Agents on this machine" className="flex flex-col gap-1 text-sm">
+    <ul aria-label="Agents on this machine" className="flex flex-col gap-2 text-sm">
       {agents.map((a) => (
-        <li key={a.agent_type} className="flex flex-wrap items-center gap-x-3">
+        <li key={a.agent_type} className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <StatusShapeIcon shape={a.available ? "check" : "cross"} tone={a.available ? "good" : "muted"} />
           <span className="font-bold text-ink">{a.agent_type}</span>
-          <span className="text-ink-2">
-            {!a.available
-              ? "not installed"
-              : a.auth_status === "logged_out"
-                ? "installed, needs signing in on the machine"
-                : `installed${a.version ? `, ${a.version}` : ""}`}
-          </span>
+          <span className="text-ink-2">{agentWords(a)}</span>
+          <AgentSignIn target={target} agent={a} onAgents={onAgents} />
         </li>
       ))}
     </ul>

@@ -76,6 +76,8 @@ export function useApiClient() {
       unpinHostKey: (targetId: string) => guarded((t) => api.unpinHostKey(t, targetId)),
       testTarget: (targetId: string) => guarded((t) => api.testTarget(t, targetId)),
       probeTarget: (targetId: string) => guarded((t) => api.probeTarget(t, targetId)),
+      signInAgent: (targetId: string, agentType: string, restart?: boolean) =>
+        guarded((t) => api.signInAgent(t, targetId, agentType, restart)),
       listSSHKeys: () => guarded((t) => api.listSSHKeys(t)),
       createSSHKey: (name: string) => guarded((t) => api.createSSHKey(t, name)),
       deleteSSHKey: (id: string) => guarded((t) => api.deleteSSHKey(t, id)),

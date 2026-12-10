@@ -549,8 +549,60 @@ export interface TargetAgent {
   available: boolean;
   path?: string;
   version?: string;
+  // What the CLI's own check said (LOOM-86): logged_in, logged_out or
+  // unknown. auth.state is the word to show.
   auth_status?: string;
   checked_at: string;
+  // The agent's sign-in as a whole (server LOOM-316); absent when the CLI
+  // isn't installed, has no auth check, or the server predates it.
+  auth?: AgentAuth;
+}
+
+// An agent's sign-in on a machine (server LOOM-316, LOOM-317).
+export interface AgentAuth {
+  // logged_in, logged_out, expired, rate_limited or unknown.
+  state: string;
+  method?: string;
+  plan?: string;
+  expires_at?: string;
+  // The sign-in screen a turn last stopped at: expired,
+  // invalid_credentials or signed_out.
+  problem?: { kind: string; observed_at: string };
+  rate_limit?: { observed_at: string; resets?: string };
+  // The session Loomux opened for a person to sign the CLI in, while open.
+  sign_in?: AgentSignInSession;
+}
+
+// One way to reach a tmux session from elsewhere: ssh, or a plugin's.
+export interface AttachCommandOption {
+  via: string;
+  command: string;
+  argv?: string[];
+}
+
+export interface AgentSignInSession {
+  tmux_session: string;
+  started_at: string;
+  // tmux on the machine itself; attach_commands are the ways to get there
+  // and run it (empty for a local target).
+  attach_command: string;
+  attach_commands?: AttachCommandOption[];
+  // Prints the whole sign-in pane, scrollback included, on the machine
+  // (LOOM-317): where to read the login URL again. Server v0.4.7 or later.
+  capture_command?: string;
+  // The URL the agent's CLI printed, only in the answer to the sign-in
+  // call that just read it (LOOM-317). The server never stores or logs
+  // it, and neither does this client: it lives in that answer alone.
+  login_url?: string;
+}
+
+// POST /targets/{id}/agents/{agent_type}/sign-in (server LOOM-316).
+export interface AgentSignInResult {
+  agent: TargetAgent;
+  // opened: a session was opened now; reused: the one already open was
+  // handed back; neither: the agent is signed in.
+  opened: boolean;
+  reused: boolean;
 }
 
 // POST /targets/{id}/probe: health and agent CLIs, re-checked and recorded.
@@ -1073,6 +1125,16 @@ export const api = {
 
   probeTarget: (token: string, targetId: string) =>
     request<TargetProbeResult>(`/targets/${encodeURIComponent(targetId)}/probe`, token, { method: "POST" }),
+
+  // Opens the agent's own sign-in in a tmux session on the machine, or
+  // hands back the one open (restart: a fresh one, also for a signed-in
+  // agent).
+  signInAgent: (token: string, targetId: string, agentType: string, restart = false) =>
+    request<AgentSignInResult>(
+      `/targets/${encodeURIComponent(targetId)}/agents/${encodeURIComponent(agentType)}/sign-in`,
+      token,
+      { method: "POST", body: JSON.stringify({ restart }) },
+    ),
 
   // null: this server has no live pane (404/405/501), or nothing changed
   // since `since` (204).
