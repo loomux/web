@@ -101,3 +101,12 @@ export function attachChoices(s: AgentSignInSession): { via: string; command: st
     { via: "on the machine", command: s.attach_command },
   ];
 }
+
+// A probe's agents over the list shown: an agent the probe doesn't list
+// keeps its row, so a sign-in open there (its panel, login URL and wait)
+// survives any probe, the manual one or another agent's wait.
+export function mergeAgents(shown: TargetAgent[] | null, probed: TargetAgent[]): TargetAgent[] {
+  if (!shown) return probed;
+  const listed = new Set(probed.map((a) => a.agent_type));
+  return [...probed, ...shown.filter((a) => !listed.has(a.agent_type))];
+}

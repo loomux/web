@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentSignInResult, TargetAgent, TargetProbeResult } from "./api";
-import { attachChoices, isSignedIn, judgeSignIn, later, needsSignIn } from "./agentSignIn";
+import { attachChoices, isSignedIn, judgeSignIn, later, mergeAgents, needsSignIn } from "./agentSignIn";
 
 // The server's own answers, recorded at v0.4.7 (testdata README).
 function fixture<T>(name: string): T {
@@ -127,5 +127,14 @@ describe("attachChoices", () => {
   it("is tmux alone on a local target", () => {
     const s = signIn("signin-opened-local").auth!.sign_in!;
     expect(attachChoices(s)).toEqual([{ via: "on the machine", command: "tmux -L loomux-apitest attach -t loomux-signin-claude-code" }]);
+  });
+});
+
+describe("mergeAgents", () => {
+  const a = (t: string, version = "1") => agent({ agent_type: t, version });
+  it("takes the probe's agents and keeps the ones it didn't list", () => {
+    expect(mergeAgents(null, [a("claude-code")])).toEqual([a("claude-code")]);
+    expect(mergeAgents([a("claude-code", "1"), a("codex", "1")], [a("claude-code", "2")])).toEqual([a("claude-code", "2"), a("codex", "1")]);
+    expect(mergeAgents([a("claude-code")], [])).toEqual([a("claude-code")]);
   });
 });

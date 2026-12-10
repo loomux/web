@@ -249,6 +249,17 @@ describe("Agent sign-in (LOOM-344)", () => {
     expect(within(panel).getByRole("status")).toHaveTextContent("Signed in: claude-code on build is signed in now.");
   });
 
+  it("keeps an open sign-in through a manual check that doesn't list its agent", async () => {
+    const calls = serve({ probes: ["probe-closed", "no-agent", "probe-waiting"], signIns: ["signin-opened"] });
+    const panel = await openSignIn();
+    await user.click(screen.getByRole("button", { name: "Check agents and health" }));
+    expect(probesOf(calls)).toBe(2);
+    expect(screen.getByText("claude-code").closest("li")).toContainElement(panel);
+    expect(within(panel).getByLabelText("Login URL")).toHaveTextContent(LOGIN_URL);
+    await tick();
+    expect(within(panel).getByRole("status")).toHaveTextContent("Waiting for the sign-in to finish");
+  });
+
   it("names each copy button for its field", async () => {
     serve({ probes: ["probe-closed"], signIns: ["signin-opened"] });
     const panel = await openSignIn();

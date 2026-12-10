@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError, type Target, type TargetAgent, type TargetTestResult, type TestStep } from "../lib/api";
-import { isSignedIn, stateWords } from "../lib/agentSignIn";
+import { isSignedIn, mergeAgents, stateWords } from "../lib/agentSignIn";
 import { formatRelativeTime } from "../lib/time";
 import { useApiClient } from "../lib/useApiClient";
 import { Button } from "../ui/Button";
@@ -87,10 +87,11 @@ export function HealthActions({ target }: { target: Target }) {
   const probe = useMutation({
     mutationFn: () => apiClient.probeTarget(target.id),
     onSuccess: (r) => {
-      setAgents(r.agents);
+      setAgents((shown) => mergeAgents(shown, r.agents));
       refresh();
     },
   });
+  const probed = (list: TargetAgent[]) => setAgents((shown) => mergeAgents(shown, list));
 
   return (
     <div className="flex flex-col gap-3">
@@ -115,7 +116,7 @@ export function HealthActions({ target }: { target: Target }) {
           {unavailable(test.error) ? "This server can't test connections." : `Couldn't run the test: ${(test.error as Error).message}`}
         </p>
       )}
-      {agents && <AgentList target={target} agents={agents} onAgents={setAgents} />}
+      {agents && <AgentList target={target} agents={agents} onAgents={probed} />}
       {probe.isError && (
         <p role="alert" className="text-sm text-bad">
           Couldn't check the machine: {(probe.error as Error).message}
