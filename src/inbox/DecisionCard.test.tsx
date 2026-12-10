@@ -38,7 +38,11 @@ interface Sent {
   headers: Headers;
 }
 
-function setup(decision: Decision, respond: () => Response = () => new Response(JSON.stringify({ dispatch_id: "d9", status: "queued" }), { status: 202 })) {
+function setup(
+  decision: Decision,
+  respond: () => Response = () => new Response(JSON.stringify({ dispatch_id: "d9", status: "queued" }), { status: 202 }),
+  props: { showSource?: boolean } = {},
+) {
   localStorage.setItem("loomux.token", "tok");
   const sent: Sent[] = [];
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -55,7 +59,7 @@ function setup(decision: Decision, respond: () => Response = () => new Response(
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <MemoryRouter>
-          <DecisionCard decision={decision} workspaceName={(id) => (id === "w1" ? "ledger-api" : undefined)} onAnswered={onAnswered} onSnooze={onSnooze} />
+          <DecisionCard decision={decision} workspaceName={(id) => (id === "w1" ? "ledger-api" : undefined)} onAnswered={onAnswered} onSnooze={onSnooze} {...props} />
         </MemoryRouter>
       </AuthProvider>
     </QueryClientProvider>,
@@ -303,5 +307,53 @@ describe("DecisionCard", () => {
     expect(card).toHaveTextContent("Which branch should I use?");
     expect(card).toHaveTextContent("From Fix the build.");
     expect(card.textContent).not.toContain("..");
+  });
+
+  // LOOM-324: an inbox card says who watches its conversation and who
+  // drives it, as its activity row would, so a watched conversation that
+  // waits on you doesn't hide its watchers.
+  it("counts the watchers of a conversation waiting for your reply", () => {
+    setup({ key: "a", kind: "awaiting", conversationId: "c1", since: iso(-MIN), preview: "Fix the build", watchers: 1 });
+    const card = screen.getByRole("region", { name: /waiting for your reply/ });
+    expect(card).toHaveTextContent("1 watcher");
+    expect(card).not.toHaveTextContent("Driven from");
+  });
+
+  it("names the holder beside the watchers on a card that isn't the takeover", () => {
+    setup({
+      key: "a",
+      kind: "awaiting",
+      conversationId: "c1",
+      since: iso(-MIN),
+      watchers: 2,
+      heldBy: { client_kind: "tui", client_label: "laptop", since: iso(-MIN) },
+    });
+    const line = screen.getByText("2 watchers").parentElement!;
+    expect(line).toHaveTextContent("Driven from the terminal on laptop");
+  });
+
+  it("doesn't name a takeover's holder twice, but counts its watchers", () => {
+    setup({ key: "t", kind: "takeover", conversationId: "c1", since: iso(-MIN), watchers: 1, heldBy: { client_kind: "tui", client_label: "laptop", since: iso(-MIN) } });
+    const card = screen.getByRole("region", { name: "Driven from the terminal on laptop" });
+    expect(card).toHaveTextContent("1 watcher");
+    expect(card.textContent?.match(/Driven from/g)).toHaveLength(1);
+  });
+
+  it("says nothing extra when nobody watches or drives", () => {
+    setup({ key: "a", kind: "awaiting", conversationId: "c1", since: iso(-MIN) });
+    const card = screen.getByRole("region", { name: /waiting for your reply/ });
+    expect(card).not.toHaveTextContent(/watcher|Driven from/);
+  });
+
+  // Inside the conversation, its banner already names every watcher and
+  // the holder.
+  it("leaves the line out inside the conversation", () => {
+    setup(
+      { key: "a", kind: "awaiting", conversationId: "c1", since: iso(-MIN), watchers: 1, heldBy: { client_kind: "tui", client_label: "laptop", since: iso(-MIN) } },
+      undefined,
+      { showSource: false },
+    );
+    const card = screen.getByRole("region", { name: /waiting for your reply/ });
+    expect(card).not.toHaveTextContent(/watcher|Driven from/);
   });
 });

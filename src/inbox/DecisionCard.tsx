@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { MachinePlan } from "../components/MachinePlan";
 import { TakeBack } from "../conversation/HolderBanner";
 import { describeDispatchError } from "../lib/dispatchTurn";
-import { drivingHold, heldSince, holderName } from "../lib/holds";
+import { drivingHold, heldSince, holderName, watchersLabel } from "../lib/holds";
 import type { Decision } from "../lib/needsYou";
 import { machinePlan, offerAction, offerHeading, offerWorkspace } from "../lib/offerText";
 import { answerErrorText, useAnswer, type Answer } from "../lib/useAnswer";
@@ -143,6 +143,11 @@ export function DecisionCard({
   const busy = answer.isPending || disabled;
   // Take back needs the task, which only a read detail gives.
   const hold = d.kind === "takeover" ? drivingHold(d.task?.hold) : null;
+  // Who drives and who watches, as the conversation's activity row says it
+  // (LOOM-324). A takeover's heading already names its holder; inside the
+  // conversation its banner names both.
+  const drivenBy = d.kind !== "takeover" && d.heldBy ? holderName(d.heldBy.client_kind, d.heldBy.client_label) : "";
+  const showHolds = showSource && (drivenBy !== "" || Boolean(d.watchers));
 
   return (
     <section
@@ -226,6 +231,13 @@ export function DecisionCard({
                 {endsSentence(d.preview || "") ? "" : "."}
               </>
             )}
+          </p>
+        )}
+
+        {showHolds && (
+          <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-ink-3">
+            {drivenBy && <span>Driven from {drivenBy}</span>}
+            {d.watchers ? <span>{watchersLabel(d.watchers)}</span> : null}
           </p>
         )}
 

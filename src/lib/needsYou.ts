@@ -41,8 +41,15 @@ export interface Decision {
   retryMessage?: string;
   // What an agent waiting for a reply last said: its question.
   question?: string;
-  // Who drives a takeover from a terminal (LOOM-267), when the server says.
+  // Who drives a takeover from a terminal (LOOM-267), when the server says;
+  // on any other card, the list row's held_by (LOOM-324), as its activity
+  // row would show it.
   heldBy?: HeldBy;
+  // How many watch the conversation read-only: the list row's watchers
+  // (loomux/server LOOM-271), which the list's refresh keeps current; a
+  // detail isn't re-read when only a watch changes (LOOM-324). Left out
+  // when nobody watches, and by older servers.
+  watchers?: number;
 }
 
 // Offers first (they expire), then what agents are stuck on, then failures,
@@ -70,6 +77,8 @@ export function deriveDecisions(summary: ConversationSummary, detail: Conversati
     conversationId: summary.conversation_id,
     workspaceId: summary.workspace_id || undefined,
     preview: summary.preview,
+    heldBy: summary.held_by ?? undefined,
+    watchers: summary.watchers || undefined,
   };
   const out: Decision[] = [];
 
@@ -81,7 +90,6 @@ export function deriveDecisions(summary: ConversationSummary, detail: Conversati
         key: `${summary.conversation_id}:${summary.status}@${summary.updated_at}`,
         kind,
         since: summary.updated_at,
-        heldBy: kind === "takeover" ? (summary.held_by ?? undefined) : undefined,
       });
     }
     return out;
@@ -113,11 +121,7 @@ export function deriveDecisions(summary: ConversationSummary, detail: Conversati
         taskKind === "awaiting"
           ? detail.messages?.findLast((m) => m.role === "assistant" && m.task_id === task.id)?.content
           : undefined,
-      heldBy: hold
-        ? { client_kind: hold.client_kind, client_label: hold.client_label, since: hold.acquired_at }
-        : taskKind === "takeover"
-          ? (summary.held_by ?? undefined)
-          : undefined,
+      heldBy: hold ? { client_kind: hold.client_kind, client_label: hold.client_label, since: hold.acquired_at } : base.heldBy,
     });
   }
 

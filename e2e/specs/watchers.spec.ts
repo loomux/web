@@ -5,7 +5,9 @@ import { apiToken, ensureLocalTarget, login, newConversation, send, turnDone } f
 // LOOM-275 (TUI W3): watchers (loomux/server LOOM-271's watch holds) show
 // next to the holder, alone when nobody drives the task, and as a count in
 // a list row. An open conversation follows the stream's task_hold as one
-// comes and goes; the inbox, left open, follows its list's refresh.
+// comes and goes; the inbox, left open, follows its list's refresh, on an
+// activity row and on a decision card alike (LOOM-324: a conversation
+// waiting for a reply is a card, not a row).
 
 type Conversation = { tasks: { id: string; kind: string; status: string; workspace_id?: string }[]; dispatches?: { status: string }[] };
 
@@ -69,7 +71,7 @@ class Terminal {
   }
 }
 
-test("a read-only watch shows on the conversation and in its list row, live", async ({ browser, baseURL, page, request }) => {
+test("a read-only watch shows on the conversation, its list row and its decision card, live", async ({ browser, baseURL, page, request }) => {
   test.setTimeout(180_000);
   await ensureLocalTarget(request);
   await login(page);
@@ -144,6 +146,13 @@ test("a read-only watch shows on the conversation and in its list row, live", as
       )
       .toBe(true);
 
+    // 3. The inbox, for the same task: waiting for a reply, the
+    // conversation is a decision card there, not an activity row
+    // (LOOM-324). It is listed before the watch, and counts nobody.
+    const card = inbox.getByRole("region", { name: /is waiting for your reply/ }).filter({ hasText: name });
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    await expect(card).not.toContainText("watcher");
+
     // Read afresh with its stream open, and visible, before anything changes.
     const streamOpen = page.waitForResponse((r) => r.url().includes(`/conversations/${agentConversation}/stream`) && r.ok());
     await page.reload();
@@ -154,8 +163,13 @@ test("a read-only watch shows on the conversation and in its list row, live", as
     const watched = page.getByRole("region", { name: `Watched from the terminal on ${terminal.label}` });
     await expect(watched).toBeVisible();
     await expect(watched).toContainText("read-only");
+    // The inbox's card counts it on the list's next refresh (15 s), and
+    // names no holder: nobody drives.
+    await expect(card).toContainText("1 watcher", { timeout: 20_000 });
+    await expect(card).not.toContainText("Driven from");
     await terminal.release(agentTask);
     await expect(watched).toHaveCount(0);
+    await expect(card).not.toContainText("watcher", { timeout: 20_000 });
   } finally {
     // Nothing left behind on the shared test server, whatever failed.
     try {

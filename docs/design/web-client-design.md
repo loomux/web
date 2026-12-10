@@ -235,6 +235,11 @@ nothing about the turn, so it is shown more quietly than a holder:
 - List rows carry `watchers`, a count, beside `held_by`: "2 watchers". A
   row that is only watched says that without a holder, and a row nobody
   watches says nothing extra.
+- A conversation that waits on you is a decision card in the inbox, not an
+  activity row, and its card carries the same line from the same list row
+  (LOOM-324): "1 watcher", and "Driven from …" on any card but the
+  takeover, whose heading already names its holder. Inside the
+  conversation the card leaves the line out: the banner names them.
 - The stream's `task_hold` covers watch holds too, so an open conversation
   updates as a watcher comes or goes. List rows have no stream: they follow
   the list's 15 s refresh, as `held_by` does, so a watch that comes and goes

@@ -278,3 +278,45 @@ describe("a takeover's holder", () => {
     expect(withNull.heldBy).toBeUndefined();
   });
 });
+
+// LOOM-324: a card says who watches its conversation, and who drives it,
+// as its activity row would (watchers and held_by from the list row, which
+// refreshes every 15 s; details aren't re-read when only a watch changes).
+describe("a decision's watchers and holder", () => {
+  const heldBy = { client_kind: "tui", client_label: "laptop", since: ago(3 * MIN) };
+
+  it("carries the list row's watchers, with or without a detail", () => {
+    const [bare] = deriveDecisions(summary({ status: "awaiting_input", watchers: 2 }), undefined, NOW);
+    expect(bare).toMatchObject({ kind: "awaiting", watchers: 2 });
+    const all = deriveDecisions(
+      summary({ status: "awaiting_input", watchers: 1 }),
+      detail({
+        tasks: [task({ status: "awaiting_input" })],
+        confirmations: [offer()],
+        dispatches: [dispatch({ status: "failed", error_class: "agent_error" })],
+      }),
+      NOW,
+    );
+    expect(all.map((d) => [d.kind, d.watchers])).toEqual([
+      ["offer", 1],
+      ["awaiting", 1],
+      ["failed", 1],
+    ]);
+  });
+
+  it("has no watchers when nobody watches, or the server is older", () => {
+    const [none] = deriveDecisions(summary({ status: "awaiting_input", watchers: 0 }), undefined, NOW);
+    expect(none.watchers).toBeUndefined();
+    const [older] = deriveDecisions(summary({ status: "awaiting_input" }), detail({ tasks: [task({ status: "awaiting_input" })] }), NOW);
+    expect(older.watchers).toBeUndefined();
+  });
+
+  it("names the list row's holder on a card that isn't the takeover", () => {
+    const [d] = deriveDecisions(
+      summary({ status: "awaiting_input", held_by: heldBy }),
+      detail({ tasks: [task({ status: "awaiting_input" })] }),
+      NOW,
+    );
+    expect(d).toMatchObject({ kind: "awaiting", heldBy });
+  });
+});
