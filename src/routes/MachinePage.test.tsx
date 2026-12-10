@@ -253,7 +253,7 @@ function hostB(over: Partial<Target> = {}): Target {
   return kestrel({
     id: "t-kestrel",
     host: "host-b.example.invalid",
-    user: "orski",
+    user: "dev-user",
     ssh_port: 0,
     ssh_mode: "managed",
     ssh_key: KEY,
@@ -308,7 +308,7 @@ describe("Signing in", () => {
     expect(within(section).getByLabelText("Line for authorized_keys")).toHaveTextContent(
       "no-port-forwarding,no-agent-forwarding,no-X11-forwarding ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKD6FO loomux-host-b",
     );
-    expect(section).toHaveTextContent("orski");
+    expect(section).toHaveTextContent("dev-user");
     expect(section).toHaveTextContent(KEY.fingerprint);
     expect(section).not.toHaveTextContent(/private/i);
   });
@@ -339,7 +339,7 @@ describe("Signing in", () => {
       generate_ssh_key: true,
       name: "kestrel",
       host: "host-b.example.invalid",
-      user: "orski",
+      user: "dev-user",
       purpose: "work",
       ssh_proxy: "default",
     });
@@ -418,7 +418,7 @@ describe("Signing in", () => {
     await screen.findByRole("radio", { name: "A key of its own" });
     await userEvent.type(screen.getByLabelText("Name"), "host-b");
     await userEvent.type(screen.getByLabelText("Host"), "host-b.example.invalid");
-    await userEvent.type(screen.getByLabelText("User"), "orski");
+    await userEvent.type(screen.getByLabelText("User"), "dev-user");
     await userEvent.click(screen.getByRole("switch", { name: /Through the server's proxy/ }));
     await userEvent.click(screen.getByRole("button", { name: "Register machine" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/machines/t-new"));
@@ -434,7 +434,7 @@ describe("Signing in", () => {
     await screen.findByRole("radio", { name: "A key of its own" });
     await userEvent.type(screen.getByLabelText("Name"), "w");
     await userEvent.type(screen.getByLabelText("Host"), "my_alias");
-    await userEvent.type(screen.getByLabelText("User"), "orski");
+    await userEvent.type(screen.getByLabelText("User"), "dev-user");
     await userEvent.click(screen.getByRole("button", { name: "Register machine" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("for a target with a Loomux SSH key");
     expect(calls.some((c) => c.method === "POST")).toBe(false);
