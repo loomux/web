@@ -127,7 +127,7 @@ export const EGRESS: Record<string, { label: string; short: string; description:
 // The trusted class opens more than its name suggests (LOOM-226): said
 // before anyone picks it.
 export const TRUSTED_WARNING =
-  "Trusted opens your LAN and the tailnet to this machine, including the cluster's nodes (the Kubernetes API on 6443, the kubelets on 10250) and every other host on the LAN. Use it only for a machine you'd trust with those, like the command-center hub. The plugin offers it only for machines its trusted_machines setting names, and the cluster's own NetworkPolicy has to allow it.";
+  "Trusted opens your LAN and the tailnet to this machine, including the cluster's nodes (the Kubernetes API on 6443, the kubelets on 10250) and every other host on the LAN. Use it only for a machine you'd trust with those, like the hub machine you run your agents from. The plugin offers it only for machines its trusted_machines setting names, and the cluster's own NetworkPolicy has to allow it.";
 
 // The choices the create form offers. From the instance's targets.describe
 // when the server has the route; otherwise from what its configuration

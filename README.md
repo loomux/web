@@ -29,7 +29,8 @@ client consumes, real-time updates, hosting model, error handling, and
 testing strategy. This is the working reference for ongoing work in this
 repo; [`loomux/server`](https://github.com/loomux/server)'s copy of the
 same file is the historical record of what was approved (mirrors how that
-repo's own `docs/design/core-design.md` relates to command-center's copy).
+repo's own `docs/design/core-design.md` relates to the original copy, from
+before implementation started).
 
 The hosting dependency the design originally flagged — `loomuxd` serving
 this client's static build for production — has since shipped server-side
