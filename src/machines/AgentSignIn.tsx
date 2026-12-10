@@ -249,10 +249,12 @@ function useSignInWait(targetId: string, initial: TargetAgent, onAgents: (agents
         try {
           const r = await apiClient.probeTarget(targetId, ctl.signal);
           if (stopped) return;
-          report.current(r.agents);
           setLastError(null);
           const current = r.agents.find((a) => a.agent_type === initial.agent_type);
+          // A probe without the agent changes nothing, the list included:
+          // replacing it would drop this panel's row.
           if (current) {
+            report.current(r.agents);
             const o = judgeSignIn(initial, current);
             setOutcome(o);
             if (o.kind !== "waiting") return;

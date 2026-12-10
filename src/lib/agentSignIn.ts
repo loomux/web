@@ -70,7 +70,7 @@ export function judgeSignIn(initial: TargetAgent, current: TargetAgent | undefin
   if (!current) return { kind: "waiting", state: initial.auth?.state ?? "unknown" };
   const p = current.auth?.problem;
   const was = initial.auth?.problem;
-  if (p && (p.kind !== was?.kind || Date.parse(p.observed_at) > Date.parse(was.observed_at))) {
+  if (p && (p.kind !== was?.kind || later(p.observed_at, was.observed_at))) {
     return { kind: "failed", problem: p.kind };
   }
   if (current.auth?.state === "expired" && initial.auth?.state !== "expired") return { kind: "failed", problem: "expired" };
@@ -80,6 +80,17 @@ export function judgeSignIn(initial: TargetAgent, current: TargetAgent | undefin
   if (isSignedIn(current)) return { kind: "signed_in", state };
   if (initial.auth?.sign_in && !current.auth?.sign_in) return { kind: "closed", state };
   return { kind: "waiting", state };
+}
+
+// Whether RFC 3339 time a is after b, to the nanosecond as Go compares
+// them: Date.parse keeps milliseconds only, so equal milliseconds are told
+// apart by the fraction's further digits.
+export function later(a: string, b: string): boolean {
+  const ta = Date.parse(a);
+  const tb = Date.parse(b);
+  if (ta !== tb) return ta > tb;
+  const sub = (s: string) => (/\.(\d+)/.exec(s)?.[1] ?? "").padEnd(9, "0").slice(3, 9);
+  return sub(a) > sub(b);
 }
 
 // The ways to attach to the sign-in, in the server's order (a plugin's

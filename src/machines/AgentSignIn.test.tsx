@@ -233,12 +233,28 @@ describe("Agent sign-in (LOOM-344)", () => {
     expect(probesOf(calls)).toBe(2);
   });
 
-  it("keeps what it knew when a probe doesn't list the agent", async () => {
-    serve({ probes: ["probe-closed", "probe-failed", "no-agent"], signIns: ["signin-reused-no-url"] });
+  it("keeps the panel and what it knew when a probe doesn't list the agent", async () => {
+    const calls = serve({ probes: ["probe-closed", "probe-waiting", "no-agent", "probe-signed-in"], signIns: ["signin-opened"] });
     const panel = await openSignIn();
-    // The reused sign-in started expired; then a probe without the agent.
     await tick();
-    expect(within(panel).getByRole("alert")).toHaveTextContent("credentials were refused");
+    expect(within(panel).getByRole("status")).toHaveTextContent("Waiting for the sign-in to finish");
+    // The probe without the agent: the row, the panel and the URL stay.
+    await tick();
+    expect(probesOf(calls)).toBe(3);
+    expect(screen.getByText("claude-code").closest("li")).toContainElement(panel);
+    expect(within(panel).getByLabelText("Login URL")).toHaveTextContent(LOGIN_URL);
+    expect(within(panel).getByRole("status")).toHaveTextContent("Waiting for the sign-in to finish");
+    // And the wait goes on to the end.
+    await tick();
+    expect(within(panel).getByRole("status")).toHaveTextContent("Signed in: claude-code on build is signed in now.");
+  });
+
+  it("names each copy button for its field", async () => {
+    serve({ probes: ["probe-closed"], signIns: ["signin-opened"] });
+    const panel = await openSignIn();
+    for (const name of ["Copy Login URL", "Copy Attach command, ssh", "Copy Attach command, on the machine", "Copy Capture command"]) {
+      expect(within(panel).getByRole("button", { name })).toBeInTheDocument();
+    }
   });
 
   it("doesn't probe from a hidden tab, and stops when the panel goes", async () => {

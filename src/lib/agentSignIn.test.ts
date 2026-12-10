@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentSignInResult, TargetAgent, TargetProbeResult } from "./api";
-import { attachChoices, isSignedIn, judgeSignIn, needsSignIn } from "./agentSignIn";
+import { attachChoices, isSignedIn, judgeSignIn, later, needsSignIn } from "./agentSignIn";
 
 // The server's own answers, recorded at v0.4.7 (testdata README).
 function fixture<T>(name: string): T {
@@ -93,6 +93,25 @@ describe("judgeSignIn", () => {
   it("can't tell when an agent signed in already signs in again", () => {
     const already = { ...probed("probe-signed-in"), auth: { ...probed("probe-signed-in").auth!, sign_in: initial.auth!.sign_in } };
     expect(judgeSignIn(already, probed("probe-signed-in"))).toEqual({ kind: "unknowable" });
+  });
+});
+
+describe("later", () => {
+  it("compares to the nanosecond, as the server does", () => {
+    expect(later("2026-12-10T12:00:01Z", "2026-12-10T12:00:00Z")).toBe(true);
+    expect(later("2026-12-10T12:00:00.000000002Z", "2026-12-10T12:00:00.000000001Z")).toBe(true);
+    expect(later("2026-12-10T12:00:00.0000001Z", "2026-12-10T12:00:00.0000001Z")).toBe(false);
+    expect(later("2026-12-10T12:00:00.5Z", "2026-12-10T12:00:00.499999999Z")).toBe(true);
+    expect(later("2026-12-10T12:00:00Z", "2026-12-10T12:00:00.000000001Z")).toBe(false);
+    // Another zone, the same instant.
+    expect(later("2026-12-10T14:00:00+02:00", "2026-12-10T12:00:00Z")).toBe(false);
+  });
+
+  it("tells a problem seen again within the same millisecond", () => {
+    const started = { ...signIn("signin-reused-no-url") };
+    started.auth = { ...started.auth!, problem: { kind: "expired", observed_at: "2026-12-10T10:58:59.000000100Z" } };
+    const seen = { ...probed("probe-waiting"), auth: { ...probed("probe-waiting").auth!, state: "expired", problem: { kind: "expired", observed_at: "2026-12-10T10:58:59.000000200Z" } } };
+    expect(judgeSignIn(started, seen)).toEqual({ kind: "failed", problem: "expired" });
   });
 });
 

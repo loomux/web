@@ -59,7 +59,7 @@ describe("AttachCommand", () => {
     const command = await screen.findByText("ssh -t admin@10.0.0.5 tmux -L loomux attach -t session-1");
     expect(command).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /^copy$/i }));
+    await user.click(screen.getByRole("button", { name: "Copy Attach command" }));
 
     expect(await screen.findByText(/copied/i)).toBeInTheDocument();
   });
