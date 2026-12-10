@@ -229,6 +229,37 @@ describe("InboxPage", () => {
     expect(plain).not.toHaveTextContent(/watcher/);
   });
 
+  // LOOM-324: an awaiting-input conversation is a decision card, not an
+  // activity row; its card counts the watchers the same way.
+  it("counts watchers on the decision card of a conversation waiting for a reply", async () => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/v1/conversations") {
+        return jsonResponse({
+          conversations: [
+            { conversation_id: "asks", workspace_id: "", status: "awaiting_input", updated_at: iso(-MIN), preview: "Which file first?", watchers: 1 },
+          ],
+        });
+      }
+      if (url === "/api/v1/conversations/asks") {
+        return jsonResponse({
+          conversation_id: "asks",
+          tasks: [{ id: "k1", workspace_id: "w1", kind: "agent", agent_type: "claude-code", status: "awaiting_input", created_at: iso(-2 * MIN), updated_at: iso(-MIN) }],
+          messages: [],
+          dispatches: [],
+          confirmations: [],
+        });
+      }
+      if (url === "/api/v1/targets") return jsonResponse({ targets: [] });
+      return jsonResponse({ workspaces: [] });
+    }) as typeof fetch;
+    renderInbox();
+    const card = await screen.findByRole("region", { name: "claude-code is waiting for your reply" });
+    expect(card).toHaveTextContent("1 watcher");
+    expect(card).not.toHaveTextContent("Driven from");
+    expect(screen.getByRole("region", { name: "Working" })).not.toHaveTextContent("Which file first?");
+  });
+
   it("starts a new conversation from the installed app's shortcut", async () => {
     serve();
     const router = renderInbox("/?new=1");
