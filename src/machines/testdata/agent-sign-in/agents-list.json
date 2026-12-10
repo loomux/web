@@ -4,6 +4,24 @@
       {
         "agent_type": "claude-code",
         "auth": {
+          "sign_in": {
+            "attach_command": "tmux -L loomux-apitest attach -t loomux-signin-claude-code",
+            "attach_commands": [
+              {
+                "argv": [
+                  "ssh",
+                  "dev@build.example.net",
+                  "-t",
+                  "tmux -L loomux-apitest attach -t loomux-signin-claude-code"
+                ],
+                "command": "ssh dev@build.example.net -t 'tmux -L loomux-apitest attach -t loomux-signin-claude-code'",
+                "via": "ssh"
+              }
+            ],
+            "capture_command": "tmux -L loomux-apitest capture-pane -p -J -S - -t loomux-signin-claude-code",
+            "started_at": "2026-12-10T11:58:59Z",
+            "tmux_session": "loomux-signin-claude-code"
+          },
           "state": "logged_out"
         },
         "auth_status": "logged_out",
