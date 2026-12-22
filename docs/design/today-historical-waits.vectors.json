@@ -1,0 +1,289 @@
+{
+  "about": "Test vectors for docs/design/today-historical-waits.md (LOOM-322). Times are UTC. web[].rows is GET /waits' `waits` (ended waits), or null for a server without it. web[].decisions is the current, unsnoozed decisions. web[].expect is the knots, in `since` order; fields not listed in a knot are absent. An ended knot's `ref` is the wait's id, an open one's the decision's key. server[].expect is every wait the record reads back as, open ones included (only ended ones are served); a lapsed offer reads as expired whether or not its row has been written again.",
+  "web": [
+    {
+      "name": "yesterday-open-answered-today",
+      "now": "2026-12-22T12:00:00Z",
+      "rows": [
+        {"id": "w1", "conversation_id": "c1", "kind": "awaiting", "task_id": "t1", "opened_at": "2026-12-21T18:40:00Z", "closed_at": "2026-12-22T09:05:00Z", "close_reason": "answered"}
+      ],
+      "decisions": [],
+      "views": [
+        {
+          "day": ["2026-12-22T00:00:00Z", "2026-12-23T00:00:00Z"],
+          "expect": [
+            {"ref": "w1", "since": "2026-12-22T00:00:00Z", "continuedFrom": "2026-12-21T18:40:00Z", "until": "2026-12-22T09:05:00Z", "reason": "answered"}
+          ]
+        },
+        {
+          "day": ["2026-12-21T00:00:00Z", "2026-12-22T00:00:00Z"],
+          "expect": [
+            {"ref": "w1", "since": "2026-12-21T18:40:00Z", "until": "2026-12-22T00:00:00Z", "continuedUntil": "2026-12-22T09:05:00Z", "reason": "answered"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "past-day-open-wait",
+      "now": "2026-12-22T12:00:00Z",
+      "rows": [
+        {"id": "w1", "conversation_id": "c1", "kind": "prompt", "task_id": "t1", "opened_at": "2026-12-19T10:00:00Z", "closed_at": "2026-12-22T09:05:00Z", "close_reason": "answered"}
+      ],
+      "decisions": [],
+      "views": [
+        {
+          "day": ["2026-12-20T00:00:00Z", "2026-12-21T00:00:00Z"],
+          "expect": [
+            {"ref": "w1", "since": "2026-12-20T00:00:00Z", "continuedFrom": "2026-12-19T10:00:00Z", "until": "2026-12-21T00:00:00Z", "continuedUntil": "2026-12-22T09:05:00Z", "reason": "answered"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "past-day-wait-still-open",
+      "now": "2026-12-22T12:00:00Z",
+      "rows": [],
+      "decisions": [
+        {"key": "task:t1:needs_attention@2026-12-20T09:00:00Z", "kind": "prompt", "conversationId": "c1", "since": "2026-12-20T09:00:00Z"}
+      ],
+      "views": [
+        {
+          "day": ["2026-12-21T00:00:00Z", "2026-12-22T00:00:00Z"],
+          "expect": [
+            {"ref": "task:t1:needs_attention@2026-12-20T09:00:00Z", "since": "2026-12-21T00:00:00Z", "continuedFrom": "2026-12-20T09:00:00Z"}
+          ]
+        },
+        {
+          "day": ["2026-12-20T00:00:00Z", "2026-12-21T00:00:00Z"],
+          "expect": [{"ref": "task:t1:needs_attention@2026-12-20T09:00:00Z", "since": "2026-12-20T09:00:00Z"}]
+        },
+        {"day": ["2026-12-19T00:00:00Z", "2026-12-20T00:00:00Z"], "expect": []}
+      ]
+    },
+    {
+      "name": "an-ended-wait-and-a-later-open-one",
+      "now": "2026-12-22T12:00:00Z",
+      "rows": [
+        {"id": "w1", "conversation_id": "c1", "kind": "awaiting", "task_id": "t1", "opened_at": "2026-12-22T07:00:00Z", "closed_at": "2026-12-22T07:30:00Z", "close_reason": "answered"}
+      ],
+      "decisions": [
+        {"key": "task:t1:awaiting_input@2026-12-22T08:00:00Z", "kind": "awaiting", "conversationId": "c1", "since": "2026-12-22T08:00:00Z"}
+      ],
+      "views": [
+        {
+          "day": ["2026-12-22T00:00:00Z", "2026-12-23T00:00:00Z"],
+          "expect": [
+            {"ref": "w1", "since": "2026-12-22T07:00:00Z", "until": "2026-12-22T07:30:00Z", "reason": "answered"},
+            {"ref": "task:t1:awaiting_input@2026-12-22T08:00:00Z", "since": "2026-12-22T08:00:00Z"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "offer-expired-across-midnight",
+      "now": "2026-12-22T12:00:00Z",
+      "rows": [
+        {"id": "w1", "conversation_id": "c1", "kind": "offer", "confirmation_id": "o1", "opened_at": "2026-12-21T23:55:00Z", "closed_at": "2026-12-22T00:10:00Z", "close_reason": "expired"}
+      ],
+      "decisions": [],
+      "views": [
+        {
+          "day": ["2026-12-22T00:00:00Z", "2026-12-23T00:00:00Z"],
+          "expect": [
+            {"ref": "w1", "since": "2026-12-22T00:00:00Z", "continuedFrom": "2026-12-21T23:55:00Z", "until": "2026-12-22T00:10:00Z", "reason": "expired"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "unknown-close-reason-reads-as-ended",
+      "now": "2026-12-22T12:00:00Z",
+      "rows": [
+        {"id": "w1", "conversation_id": "c1", "kind": "failed", "dispatch_id": "d1", "opened_at": "2026-12-22T07:00:00Z", "closed_at": "2026-12-22T07:30:00Z", "close_reason": "withdrawn"}
+      ],
+      "decisions": [],
+      "views": [
+        {
+          "day": ["2026-12-22T00:00:00Z", "2026-12-23T00:00:00Z"],
+          "expect": [{"ref": "w1", "since": "2026-12-22T07:00:00Z", "until": "2026-12-22T07:30:00Z", "reason": "ended"}]
+        }
+      ]
+    },
+    {
+      "name": "older-server",
+      "now": "2026-12-22T12:00:00Z",
+      "rows": null,
+      "decisions": [
+        {"key": "task:t1:needs_attention@2026-12-20T09:00:00Z", "kind": "prompt", "conversationId": "c1", "since": "2026-12-20T09:00:00Z"}
+      ],
+      "views": [
+        {
+          "day": ["2026-12-21T00:00:00Z", "2026-12-22T00:00:00Z"],
+          "expect": [
+            {"ref": "task:t1:needs_attention@2026-12-20T09:00:00Z", "since": "2026-12-21T00:00:00Z", "continuedFrom": "2026-12-20T09:00:00Z"}
+          ]
+        }
+      ]
+    }
+  ],
+  "server": [
+    {
+      "name": "reply-wait-answered",
+      "steps": [
+        {"at": "2026-12-21T18:40:00Z", "do": "t1 becomes awaiting input at the end of a turn, which leaves it open"},
+        {"at": "2026-12-22T09:05:00Z", "do": "next message is sent to t1; it goes running"}
+      ],
+      "expect": [
+        {"kind": "awaiting", "task_id": "t1", "opened_at": "2026-12-21T18:40:00Z", "closed_at": "2026-12-22T09:05:00Z", "close_reason": "answered"}
+      ]
+    },
+    {
+      "name": "prompt-replaced-then-answered",
+      "steps": [
+        {"at": "2026-12-22T08:00:00Z", "do": "t1 stops at a prompt"},
+        {"at": "2026-12-22T08:01:00Z", "do": "the prompt is replaced by another"},
+        {"at": "2026-12-22T08:30:00Z", "do": "the answer is typed; t1 goes running"}
+      ],
+      "expect": [
+        {"kind": "prompt", "task_id": "t1", "opened_at": "2026-12-22T08:00:00Z", "closed_at": "2026-12-22T08:30:00Z", "close_reason": "answered"}
+      ]
+    },
+    {
+      "name": "takeover-ends-and-release-reopens",
+      "steps": [
+        {"at": "2026-12-22T08:00:00Z", "do": "agent turn on t1 ends, outcome awaiting input"},
+        {"at": "2026-12-22T09:00:00Z", "do": "t1 is taken over"},
+        {"at": "2026-12-22T09:20:00Z", "do": "the hold is released; t1 is awaiting input"}
+      ],
+      "expect": [
+        {"kind": "awaiting", "task_id": "t1", "opened_at": "2026-12-22T08:00:00Z", "closed_at": "2026-12-22T09:00:00Z", "close_reason": "ended"},
+        {"kind": "awaiting", "task_id": "t1", "opened_at": "2026-12-22T09:20:00Z"}
+      ]
+    },
+    {
+      "name": "offer-never-answered",
+      "steps": [
+        {"at": "2026-12-21T23:55:00Z", "do": "offer o1 is made, expiring 15 minutes later; nothing else is sent"}
+      ],
+      "expect": [
+        {"kind": "offer", "confirmation_id": "o1", "opened_at": "2026-12-21T23:55:00Z", "closed_at": "2026-12-22T00:10:00Z", "close_reason": "expired"}
+      ]
+    },
+    {
+      "name": "interrupted-turn-then-retry",
+      "steps": [
+        {"at": "2026-12-22T08:00:00Z", "do": "dispatch d1 is marked interrupted at startup"},
+        {"at": "2026-12-22T08:10:00Z", "do": "dispatch d2 is submitted"}
+      ],
+      "expect": [
+        {"kind": "failed", "dispatch_id": "d1", "opened_at": "2026-12-22T08:00:00Z", "closed_at": "2026-12-22T08:10:00Z", "close_reason": "answered"}
+      ]
+    },
+    {
+      "name": "cancelled-turn-is-not-a-wait",
+      "steps": [{"at": "2026-12-22T08:00:00Z", "do": "dispatch d1 fails with error_class cancelled"}],
+      "expect": []
+    },
+    {
+      "name": "another-task-supersedes",
+      "steps": [
+        {"at": "2026-12-22T08:00:00Z", "do": "agent turn on t1 ends, outcome awaiting input"},
+        {"at": "2026-12-22T09:00:00Z", "do": "agent task t2 is created in the same conversation"}
+      ],
+      "expect": [
+        {"kind": "awaiting", "task_id": "t1", "opened_at": "2026-12-22T08:00:00Z", "closed_at": "2026-12-22T09:00:00Z", "close_reason": "ended"}
+      ]
+    },
+    {
+      "name": "direct-answer-and-reap-change-nothing",
+      "steps": [
+        {"at": "2026-12-22T08:00:00Z", "do": "agent turn on t1 ends, outcome awaiting input"},
+        {"at": "2026-12-22T09:00:00Z", "do": "a message is answered directly, touching no task"},
+        {"at": "2026-12-22T10:00:00Z", "do": "t1's idle session is reaped"}
+      ],
+      "expect": [{"kind": "awaiting", "task_id": "t1", "opened_at": "2026-12-22T08:00:00Z"}]
+    },
+    {
+      "name": "turn-that-completes-the-task-leaves-no-wait",
+      "steps": [
+        {"at": "2026-12-22T08:00:00Z", "do": "t1 becomes awaiting input at the end of a turn"},
+        {"at": "2026-12-22T08:00:05Z", "do": "the same turn's relay completes t1"}
+      ],
+      "expect": []
+    },
+    {
+      "name": "offer-expired-by-a-restart",
+      "steps": [
+        {"at": "2026-12-22T08:00:00Z", "do": "offer o1 is made, expiring 15 minutes later"},
+        {"at": "2026-12-22T08:05:00Z", "do": "the server restarts"}
+      ],
+      "expect": [
+        {"kind": "offer", "confirmation_id": "o1", "opened_at": "2026-12-22T08:00:00Z", "closed_at": "2026-12-22T08:05:00Z", "close_reason": "expired"}
+      ]
+    },
+    {
+      "name": "one-shot-supersedes",
+      "steps": [
+        {"at": "2026-12-22T08:00:00Z", "do": "t1 becomes awaiting input at the end of a turn"},
+        {"at": "2026-12-22T09:00:00Z", "do": "a one-shot task is created in the same conversation"}
+      ],
+      "expect": [
+        {"kind": "awaiting", "task_id": "t1", "opened_at": "2026-12-22T08:00:00Z", "closed_at": "2026-12-22T09:00:00Z", "close_reason": "ended"}
+      ]
+    },
+    {
+      "name": "reap-of-a-superseded-task-does-not-reopen",
+      "steps": [
+        {"at": "2026-12-22T08:00:00Z", "do": "t1 becomes awaiting input at the end of a turn"},
+        {"at": "2026-12-22T09:00:00Z", "do": "a command task is created in the same conversation and completes"},
+        {"at": "2026-12-22T10:00:00Z", "do": "t1's idle session is reaped; its updated_at does not move"}
+      ],
+      "expect": [
+        {"kind": "awaiting", "task_id": "t1", "opened_at": "2026-12-22T08:00:00Z", "closed_at": "2026-12-22T09:00:00Z", "close_reason": "ended"}
+      ]
+    },
+    {
+      "name": "superseded-prompt-replaced-opens-again",
+      "steps": [
+        {"at": "2026-12-22T08:00:00Z", "do": "t1 stops at a prompt"},
+        {"at": "2026-12-22T09:00:00Z", "do": "agent task t2 is created in the same conversation"},
+        {"at": "2026-12-22T10:00:00Z", "do": "t1's prompt is replaced by another"}
+      ],
+      "expect": [
+        {"kind": "prompt", "task_id": "t1", "opened_at": "2026-12-22T08:00:00Z", "closed_at": "2026-12-22T09:00:00Z", "close_reason": "ended"},
+        {"kind": "prompt", "task_id": "t1", "opened_at": "2026-12-22T10:00:00Z"}
+      ]
+    },
+    {
+      "name": "deleting-the-newest-task-reopens-the-older-one",
+      "steps": [
+        {"at": "2026-12-20T08:00:00Z", "do": "t1 becomes awaiting input at the end of a turn"},
+        {"at": "2026-12-20T09:00:00Z", "do": "agent task t2 is created in the same conversation, in another workspace"},
+        {"at": "2026-12-22T10:00:00Z", "do": "t2's workspace is deleted with its tasks; t1's updated_at moves to now"}
+      ],
+      "expect": [
+        {"kind": "awaiting", "task_id": "t1", "opened_at": "2026-12-20T08:00:00Z", "closed_at": "2026-12-20T09:00:00Z", "close_reason": "ended"},
+        {"kind": "awaiting", "task_id": "t1", "opened_at": "2026-12-22T10:00:00Z"}
+      ]
+    },
+    {
+      "name": "replacing-a-prompt-from-before-the-migration-records-nothing",
+      "steps": [
+        {"at": "2026-12-22T08:00:00Z", "do": "the migration runs while t1 is already stopped at a prompt"},
+        {"at": "2026-12-22T09:00:00Z", "do": "the prompt is replaced by another"},
+        {"at": "2026-12-22T09:30:00Z", "do": "the answer is typed; t1 goes running"}
+      ],
+      "expect": []
+    },
+    {
+      "name": "offer-answer-write-fails",
+      "steps": [
+        {"at": "2026-12-22T08:00:00Z", "do": "offer o1 is made, expiring 15 minutes later"},
+        {"at": "2026-12-22T08:02:00Z", "do": "it is approved, but resolving the confirmation fails"}
+      ],
+      "expect": [
+        {"kind": "offer", "confirmation_id": "o1", "opened_at": "2026-12-22T08:00:00Z", "closed_at": "2026-12-22T08:15:00Z", "close_reason": "expired"}
+      ]
+    }
+  ]
+}
