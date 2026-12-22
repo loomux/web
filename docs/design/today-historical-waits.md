@@ -158,6 +158,12 @@ The server stores a row when a wait opens and completes it when it closes:
   but `/waits` never serves it. Once it closes, the days it covered lack it,
   so `recorded_since` moves to its `closed_at`. A pending offer needs no such
   row: the restart that runs the migration expires it.
+- While such a task wait is open, the web starts it at `since` when that is
+  earlier than the migration, as it does without the server change. So the
+  limit under Proposed split 1 stays for it: if a delete before the migration
+  brought an older waiting task back, it is also drawn over the days when the
+  newer task hid it. Starting every such wait at the migration instead would
+  lose the earlier days of all the others.
 
 ## Web behaviour
 
