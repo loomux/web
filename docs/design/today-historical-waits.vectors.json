@@ -1,5 +1,5 @@
 {
-  "about": "Test vectors for docs/design/today-historical-waits.md (LOOM-322). Times are UTC. web[].rows is GET /waits' `waits` (ended waits), or null for a server without it. web[].decisions is the current, unsnoozed decisions. web[].expect is the knots, in `since` order; fields not listed in a knot are absent. An ended knot's `ref` is the wait's id, an open one's the decision's key. server[].expect is every wait the record reads back as, open ones included (only ended ones are served); a lapsed offer reads as expired whether or not its row has been written again.",
+  "about": "Test vectors for docs/design/today-historical-waits.md (LOOM-322). Times are UTC. web[].rows is GET /waits' `waits` (ended waits), or null for a server without it. web[].decisions is the current, unsnoozed decisions; `waitingSince`, when the server sent it, is where the knot starts, else `since`. web[].expect is the knots, in `since` order; fields not listed in a knot are absent. An ended knot's `ref` is the wait's id, an open one's the decision's key. server[].expect is every wait the record reads back as, open ones included (only ended ones are served); a lapsed offer reads as expired whether or not its row has been written again. An open task wait's opened_at is that task's waiting_since. server[].recorded_since, where given, is what GET /waits reports after the last step (no retention horizon in play); waits open at the migration are never read back.",
   "web": [
     {
       "name": "yesterday-open-answered-today",
@@ -58,6 +58,26 @@
           "expect": [{"ref": "task:t1:needs_attention@2026-12-20T09:00:00Z", "since": "2026-12-20T09:00:00Z"}]
         },
         {"day": ["2026-12-19T00:00:00Z", "2026-12-20T00:00:00Z"], "expect": []}
+      ]
+    },
+    {
+      "name": "replaced-prompt-keeps-its-earlier-days",
+      "now": "2026-12-22T12:00:00Z",
+      "rows": [],
+      "decisions": [
+        {"key": "task:t1:needs_attention@2026-12-22T08:00:00Z", "kind": "prompt", "conversationId": "c1", "since": "2026-12-22T08:00:00Z", "waitingSince": "2026-12-21T18:00:00Z"}
+      ],
+      "views": [
+        {
+          "day": ["2026-12-21T00:00:00Z", "2026-12-22T00:00:00Z"],
+          "expect": [{"ref": "task:t1:needs_attention@2026-12-22T08:00:00Z", "since": "2026-12-21T18:00:00Z"}]
+        },
+        {
+          "day": ["2026-12-22T00:00:00Z", "2026-12-23T00:00:00Z"],
+          "expect": [
+            {"ref": "task:t1:needs_attention@2026-12-22T08:00:00Z", "since": "2026-12-22T00:00:00Z", "continuedFrom": "2026-12-21T18:00:00Z"}
+          ]
+        }
       ]
     },
     {
@@ -147,6 +167,14 @@
       "expect": [
         {"kind": "prompt", "task_id": "t1", "opened_at": "2026-12-22T08:00:00Z", "closed_at": "2026-12-22T08:30:00Z", "close_reason": "answered"}
       ]
+    },
+    {
+      "name": "prompt-replaced-across-midnight-stays-one-open-wait",
+      "steps": [
+        {"at": "2026-12-21T18:00:00Z", "do": "t1 stops at a prompt"},
+        {"at": "2026-12-22T08:00:00Z", "do": "the prompt is replaced by another"}
+      ],
+      "expect": [{"kind": "prompt", "task_id": "t1", "opened_at": "2026-12-21T18:00:00Z"}]
     },
     {
       "name": "takeover-ends-and-release-reopens",
@@ -267,13 +295,42 @@
       ]
     },
     {
-      "name": "replacing-a-prompt-from-before-the-migration-records-nothing",
+      "name": "replacing-a-prompt-from-before-the-migration-serves-nothing",
       "steps": [
         {"at": "2026-12-22T08:00:00Z", "do": "the migration runs while t1 is already stopped at a prompt"},
         {"at": "2026-12-22T09:00:00Z", "do": "the prompt is replaced by another"},
         {"at": "2026-12-22T09:30:00Z", "do": "the answer is typed; t1 goes running"}
       ],
-      "expect": []
+      "expect": [],
+      "recorded_since": "2026-12-22T09:30:00Z"
+    },
+    {
+      "name": "a-replaced-prompt-from-before-the-migration-moves-recorded-since",
+      "steps": [
+        {"at": "2026-12-22T08:00:00Z", "do": "the migration runs while t1 is already stopped at a prompt"},
+        {"at": "2026-12-22T09:00:00Z", "do": "the prompt is replaced by another"}
+      ],
+      "expect": [],
+      "recorded_since": "2026-12-22T09:00:00Z"
+    },
+    {
+      "name": "an-untouched-wait-from-before-the-migration-moves-nothing",
+      "steps": [
+        {"at": "2026-12-21T08:00:00Z", "do": "t1 becomes awaiting input at the end of a turn"},
+        {"at": "2026-12-22T08:00:00Z", "do": "the migration runs"}
+      ],
+      "expect": [],
+      "recorded_since": "2026-12-22T08:00:00Z"
+    },
+    {
+      "name": "retrying-a-turn-that-failed-before-the-migration",
+      "steps": [
+        {"at": "2026-12-21T08:00:00Z", "do": "dispatch d1 fails"},
+        {"at": "2026-12-22T08:00:00Z", "do": "the migration runs"},
+        {"at": "2026-12-25T10:00:00Z", "do": "dispatch d2 is submitted"}
+      ],
+      "expect": [],
+      "recorded_since": "2026-12-25T10:00:00Z"
     },
     {
       "name": "offer-answer-write-fails",
