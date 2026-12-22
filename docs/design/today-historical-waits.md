@@ -150,14 +150,14 @@ The server stores a row when a wait opens and completes it when it closes:
   memory before that write, so if the write fails the wait reads as expired at
   `expires_at`: up to 15 minutes too long. Accepted, for a failing database.
 - Ended rows are pruned after `LOOMUX_EVENT_RETENTION`; open rows are kept.
-- No history before the migration and no backfill. A task or failed-turn wait
-  already open then has no known start (`updated_at` moves). The migration
-  stores a row for each (a conversation's newest task if it is waiting; a
-  latest turn that failed), marked as already open, with the migration time as
-  `opened_at`. It follows the rules above, so replacing its prompt keeps it,
-  but `/waits` never serves it. Once it closes, the days it covered lack it,
-  so `recorded_since` moves to its `closed_at`. A pending offer needs no such
-  row: the restart that runs the migration expires it.
+- No history before the migration and no backfill: a wait already open then is
+  never served (for a task the real start isn't even known, as `updated_at`
+  moves). The migration stores a row for each (a conversation's newest task if
+  it is waiting; a latest turn that failed; a pending offer), marked as already
+  open, with the migration time as `opened_at`. It follows the rules above, so
+  replacing its prompt keeps it, but `/waits` leaves it out. Once it closes,
+  the days it covered lack it, so `recorded_since` moves to its `closed_at`.
+  That includes an offer the same startup expires moments later.
 - While such a task wait is open, the web starts it at `since` when that is
   earlier than the migration, as it does without the server change. So the
   limit under Proposed split 1 stays for it: if a delete before the migration

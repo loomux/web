@@ -364,6 +364,16 @@
       "recorded_since": "2026-12-25T10:00:00Z"
     },
     {
+      "name": "offer-pending-at-the-migration-expired-after-midnight",
+      "steps": [
+        {"at": "2026-12-21T23:50:00Z", "do": "offer o1 is made, expiring 15 minutes later"},
+        {"at": "2026-12-21T23:59:59Z", "do": "the server restarts on the new version; the migration runs"},
+        {"at": "2026-12-22T00:00:02Z", "do": "the same startup expires o1"}
+      ],
+      "expect": [],
+      "recorded_since": "2026-12-22T00:00:02Z"
+    },
+    {
       "name": "offer-answer-write-fails",
       "steps": [
         {"at": "2026-12-22T08:00:00Z", "do": "offer o1 is made, expiring 15 minutes later"},
