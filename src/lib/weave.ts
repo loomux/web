@@ -1,12 +1,13 @@
-import type { ConversationEvent, ConversationSummary, Target, WorkspaceSummary } from "./api";
-import type { Decision } from "./needsYou";
+import type { ConversationEvent, ConversationSummary, Target, Wait, WorkspaceSummary } from "./api";
+import { waitsOfDay, type WaitReason } from "./dayWaits";
+import type { Decision, DecisionKind } from "./needsYou";
 
 // The Today weave's model (principles.md "Decision", build-plan §8): a day
 // of work as lanes (each workspace, grouped under its machine, plus one
 // for answers that ran nowhere) crossed by threads (conversations), with
 // a stitch for each step of each turn and a knot for each thing waiting
-// on the user. Pure, so the desktop weave, the phone timeline and the
-// Inbox's day strip all draw the same day.
+// on the user, or that did (LOOM-322). Pure, so the desktop weave, the
+// phone timeline and the Inbox's day strip all draw the same day.
 
 export type StitchKind =
   | "routed" // the router decided where a turn goes
@@ -37,13 +38,24 @@ export interface Stitch {
 }
 
 export interface Knot {
+  // The decision's key while it waits, so its card can be found; the
+  // wait's own id once it has ended.
   key: string;
   conversationId: string;
+  // The conversation's, which may have no stitch this day.
+  title: string;
   laneId: string;
   since: number;
-  // Set when it has waited since before this day, so a client can say
-  // "since <date>" instead of implying it started at midnight.
+  // Set when it has waited since before this day (since is then the day's
+  // start), so a client can say "since <date>" instead of implying it
+  // started at midnight.
   continuedFrom?: number;
+  // When it ended, at most the day's end; absent while it still waits.
+  until?: number;
+  // The real end, when that is after the day.
+  continuedUntil?: number;
+  // How it ended.
+  reason?: WaitReason;
   label: string;
 }
 
@@ -154,10 +166,24 @@ export interface WeaveInput {
   eventsById: Map<string, ConversationEvent[] | undefined>;
   // Turns running now: conversation → since when, and where.
   running: Map<string, { since: number; workspaceId?: string }>;
+  // What waits now, and what waited and ended by the server's record.
   decisions: Decision[];
+  ended?: Wait[];
   workspaces: WorkspaceSummary[];
   targets: Target[];
   limit?: number;
+}
+
+const WAIT_LABEL: Record<DecisionKind, string> = {
+  offer: "Wants approval",
+  failed: "Failed, waiting for a retry",
+  prompt: "Asking you",
+  awaiting: "Waiting for your reply",
+  takeover: "Taken over", // never a knot
+};
+
+function titleOf(s: ConversationSummary): string {
+  return s.preview || "Untitled conversation";
 }
 
 export function buildWeave(input: WeaveInput): Weave {
@@ -221,21 +247,15 @@ export function buildWeave(input: WeaveInput): Weave {
     stitches = stitches.filter(visible);
     if (stitches.length === 0) continue;
     stitches.forEach((s) => usedLanes.add(s.laneId));
-    threads.push({ conversationId: id, title: summary.preview || "Untitled conversation", stitches });
+    threads.push({ conversationId: id, title: titleOf(summary), stitches });
   }
 
-  const knots: Knot[] = input.decisions
-    .filter((d) => d.kind !== "takeover")
-    .map((d) => {
-      const laneId = d.workspaceId && wsById.has(d.workspaceId) ? d.workspaceId : DIRECT_LANE;
-      usedLanes.add(laneId);
-      const label =
-        d.kind === "offer" ? "Wants approval" : d.kind === "failed" ? "Failed, waiting for a retry" : d.kind === "prompt" ? "Asking you" : "Waiting for your reply";
-      const since = Date.parse(d.since);
-      const knot: Knot = { key: d.key, conversationId: d.conversationId, laneId, since, label };
-      if (since < day.start) knot.continuedFrom = since;
-      return knot;
-    });
+  const titles = new Map(input.summaries.map((s) => [s.conversation_id, titleOf(s)] as const));
+  const knots: Knot[] = waitsOfDay(day, input.decisions, input.ended ?? []).map(({ ref, kind, workspaceId, ...wait }) => {
+    const laneId = workspaceId && wsById.has(workspaceId) ? workspaceId : DIRECT_LANE;
+    usedLanes.add(laneId);
+    return { ...wait, key: ref, title: titles.get(wait.conversationId) ?? "A conversation", laneId, label: WAIT_LABEL[kind] };
+  });
 
   // Lanes: workspaces that saw work today, grouped by machine in name
   // order, then answers that ran nowhere.
@@ -254,19 +274,17 @@ export function buildWeave(input: WeaveInput): Weave {
 
   // The axis: from the hour before the first thing that happened (at
   // least the day's start) to now (today) or the hour after the last
-  // thing (a past day). A wait still open from before the day counts
-  // from the day's start, so the axis shows all of today's waiting
-  // instead of starting at the day's first event.
+  // thing (a past day). A wait counts from the day's start if it began
+  // earlier, and to where it ended: one still open reaches now, or a past
+  // day's end, so the axis shows all of the day's waiting.
+  const isToday = now >= day.start && now < day.end;
   const times = [
-    ...threads.flatMap((t) => t.stitches.flatMap((s) => [s.start, s.end])),
-    ...knots.map((k) => Math.max(k.since, day.start)),
-  ].filter(
-    (t) => t >= day.start && t < day.end,
-  );
+    ...threads.flatMap((t) => t.stitches.flatMap((s) => [s.start, s.end])).filter((t) => t >= day.start && t < day.end),
+    ...knots.flatMap((k) => [k.since, k.until ?? (isToday ? now : day.end)]),
+  ];
   const first = times.length ? Math.min(...times) : Math.min(now, day.end) - 4 * HOUR;
   const last = times.length ? Math.max(...times) : first + 4 * HOUR;
   const start = Math.max(day.start, Math.floor(first / HOUR) * HOUR);
-  const isToday = now >= day.start && now < day.end;
   // Today ends a few minutes past now, so "now" sits near the right edge
   // instead of an hour of empty future.
   const end = isToday ? Math.max(now + 5 * 60_000, start + 30 * 60_000) : Math.min(day.end, Math.ceil(last / HOUR) * HOUR + HOUR);

@@ -144,7 +144,7 @@ describe("buildWeave", () => {
     );
     const working = w.threads[0].stitches.at(-1)!;
     expect(working).toMatchObject({ kind: "working", laneId: "w-blog", start: at(14, 27), end: at(14, 30) });
-    expect(w.knots).toEqual([{ key: "offer:o1", conversationId: "restart", laneId: "w-infra", since: at(14, 28), label: "Wants approval" }]);
+    expect(w.knots).toEqual([{ key: "offer:o1", conversationId: "restart", title: "A conversation", laneId: "w-infra", since: at(14, 28), label: "Wants approval" }]);
     expect(w.lanes.map((l) => l.id)).toContain("w-infra");
   });
 
@@ -179,7 +179,7 @@ describe("buildWeave", () => {
     expect(agent.continuedFrom).toBe(started);
     expect(agent.end).toBe(at(0, 10));
     const knot = w.knots[0];
-    expect(knot.since).toBe(waitingSince);
+    expect(knot.since).toBe(day.start);
     expect(knot.continuedFrom).toBe(waitingSince);
   });
 

@@ -170,6 +170,12 @@ describe("api", () => {
     ["getAttachInfo", () => api.getAttachInfo("t", "task1"), "GET", "/api/v1/tasks/task1/attach-info"],
     ["releaseTask", () => api.releaseTask("t", "task1"), "POST", "/api/v1/tasks/task1/release"],
     ["getVersion", () => api.getVersion(), "GET", "/api/v1/version"],
+    [
+      "listWaits",
+      () => api.listWaits("t", new Date("2026-12-21T22:00:00Z"), new Date("2026-12-22T22:00:00Z")),
+      "GET",
+      "/api/v1/waits?from=2026-12-21T22%3A00%3A00.000Z&to=2026-12-22T22%3A00%3A00.000Z",
+    ],
     ["getWebVersion", () => api.getWebVersion("t"), "GET", "/api/v1/web/version"],
     ["updateWeb", () => api.updateWeb("t"), "POST", "/api/v1/web/update"],
     ["rollbackWeb", () => api.rollbackWeb("t"), "POST", "/api/v1/web/rollback"],
@@ -279,7 +285,7 @@ describe("api", () => {
         "dispatch", "getAttachInfo", "releaseTask", "getConversation", "getDispatch", "getVersion", "getWebVersion", "listConversations",
         "listCredentials", "listTargets", "listWorkspaces", "login", "logout", "rollbackWeb", "setCredentialValue",
         "setWorkspaceStatus", "updateTarget", "updateWeb",
-        "getTaskTranscript", "getConversationEvents", "scanHostKey", "pinHostKey", "unpinHostKey", "testTarget",
+        "getTaskTranscript", "getConversationEvents", "listWaits", "scanHostKey", "pinHostKey", "unpinHostKey", "testTarget",
         "probeTarget", "signInAgent", "listSessions", "deleteSession", "linkSession", "getDeepHealth", "getTaskPane",
         "listSSHKeys", "createSSHKey", "deleteSSHKey", "migrateSSH",
         "getRouterSettings", "setRouterTier", "clearRouterTier", "testRouterTier", "listRouterSettingsChanges", "listRouterModels",
@@ -287,6 +293,23 @@ describe("api", () => {
         "installPlugin", "setPluginConfig", "pluginAction", "uninstallPlugin", "describeMachines",
       ].sort(),
     );
+  });
+});
+
+// LOOM-322: Today asks for the waits that ended; an older server has no
+// record of them, which is not a failure.
+describe("listWaits", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const list = () => api.listWaits("t", new Date(0), new Date(1));
+
+  it.each([[404], [501]])("is null from a server without the record (%i)", async (status) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ error: "no" }), { status }));
+    await expect(list()).resolves.toBeNull();
+  });
+
+  it("fails on any other error", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ error: "boom" }), { status: 500 }));
+    await expect(list()).rejects.toMatchObject({ status: 500 });
   });
 });
 

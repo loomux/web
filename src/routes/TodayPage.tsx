@@ -8,6 +8,7 @@ import { formatRelativeTime } from "../lib/time";
 import { useApiClient } from "../lib/useApiClient";
 import { useDayWeave } from "../lib/useDayWeave";
 import { useDocumentTitle } from "../lib/useDocumentTitle";
+import { hasEnded, when } from "../today/clock";
 import { DayTimeline } from "../today/DayTimeline";
 import { Weave } from "../today/Weave";
 import { Button } from "../ui/Button";
@@ -79,7 +80,7 @@ function DayPage({ day }: { day: Date }) {
   const [params, setParams] = useSearchParams();
   const today = startOfToday();
   const isToday = day.getTime() === today.getTime();
-  const { weave, now, isLoading, error } = useDayWeave(day);
+  const { weave, now, isLoading, error, waitsFailed, waitsRecordedSince } = useDayWeave(day);
 
   const label = isToday
     ? "Today"
@@ -116,7 +117,7 @@ function DayPage({ day }: { day: Date }) {
     if (location.hash === "#all") document.getElementById("all")?.scrollIntoView?.();
   }, [location.hash]);
 
-  const waiting = weave?.knots.length ?? 0;
+  const waiting = weave?.knots.filter((k) => !hasEnded(k)).length ?? 0;
   const working = weave?.threads.filter((t) => t.stitches.some((s) => s.kind === "working")).length ?? 0;
   const touched = weave?.threads.length ?? 0;
 
@@ -176,6 +177,14 @@ function DayPage({ day }: { day: Date }) {
             <div className="md:hidden">
               <DayTimeline weave={weave} />
             </div>
+            {waitsFailed && (
+              <p role="status" className="mt-3 text-sm text-bad">
+                Couldn't read the waits that ended, so some may be missing here. This page retries on its own.
+              </p>
+            )}
+            {waitsRecordedSince !== undefined && (
+              <p className="mt-3 text-sm text-ink-3">Some waits from before {when(waitsRecordedSince)} may be missing.</p>
+            )}
             {weave.omitted > 0 && (
               <p className="mt-3 text-sm text-ink-3">
                 {isToday

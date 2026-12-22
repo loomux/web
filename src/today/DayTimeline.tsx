@@ -1,22 +1,13 @@
 import { Link } from "react-router-dom";
 import type { GlyphKind } from "./StitchGlyph";
 import type { Lane, Stitch, Weave } from "../lib/weave";
+import { clock, endedSpan, hasEnded, waitedFor, when } from "./clock";
 import { StitchGlyph } from "./StitchGlyph";
 
 // The weave on a phone (principles.md "Decision"): the same day as a
 // vertical, newest-first timeline. What's waiting on you comes first;
 // then each turn as one row, its most telling step as the summary and its
-// workspace as a chip. The full weave is never scrolled sideways here.
-
-function clock(t: number) {
-  return new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
-// Work that began before the day says which day, not just a clock time
-// that looks like today.
-function when(t: number) {
-  return new Date(t).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-}
+// workspace as a chip, among them the waits that ended (LOOM-322). The full weave is never scrolled sideways here.
 
 // The step that says most about a turn.
 const WEIGHT: Record<Stitch["kind"], number> = {
@@ -38,6 +29,8 @@ interface Row {
   kind: GlyphKind;
   title: string;
   summary: string;
+  // When an ended wait really began and ended.
+  span?: string;
   lane?: Lane;
   href: string;
   knot?: boolean;
@@ -45,7 +38,6 @@ interface Row {
 
 export function DayTimeline({ weave }: { weave: Weave }) {
   const laneById = new Map(weave.lanes.map((l) => [l.id, l] as const));
-  const titleOf = new Map(weave.threads.map((t) => [t.conversationId, t.title] as const));
 
   const turns: Row[] = weave.threads.flatMap((t) => {
     const groups = new Map<string, Stitch[]>();
@@ -77,17 +69,30 @@ export function DayTimeline({ weave }: { weave: Weave }) {
       };
     });
   });
-  const knots: Row[] = weave.knots.map((k) => ({
+  const open: Row[] = weave.knots
+    .filter((k) => !hasEnded(k))
+    .map((k) => ({
+      key: `knot:${k.key}`,
+      at: k.continuedFrom ?? k.since,
+      kind: "knot",
+      title: k.title,
+      summary: k.continuedFrom !== undefined ? `Since ${when(k.continuedFrom)} · ${k.label}` : k.label,
+      lane: laneById.get(k.laneId),
+      href: `/conversations/${k.conversationId}`,
+      knot: true,
+    }));
+  const ended: Row[] = weave.knots.filter(hasEnded).map((k) => ({
     key: `knot:${k.key}`,
-    at: k.since,
-    kind: "knot",
-    title: titleOf.get(k.conversationId) ?? "A conversation",
-    summary: k.continuedFrom !== undefined ? `Since ${when(k.continuedFrom)} · ${k.label}` : k.label,
+    at: k.until,
+    kind: "waited",
+    title: k.title,
+    summary: `Waited ${waitedFor(k)} · ${k.label} · ${k.reason}`,
+    span: endedSpan(k),
     lane: laneById.get(k.laneId),
     href: `/conversations/${k.conversationId}`,
-    knot: true,
   }));
-  const rows = [...knots.sort((a, b) => b.at - a.at), ...turns.sort((a, b) => b.at - a.at)];
+  const newestFirst = (a: Row, b: Row) => b.at - a.at;
+  const rows = [...open.sort(newestFirst), ...[...turns, ...ended].sort(newestFirst)];
 
   if (rows.length === 0) return <p className="py-4 text-ink-2">Nothing ran on this day.</p>;
   return (
@@ -106,6 +111,7 @@ export function DayTimeline({ weave }: { weave: Weave }) {
           >
             <span className="font-bold text-ink">{r.title}</span>
             <span className={`text-sm ${r.knot ? "font-bold text-mari-ink" : "text-ink-2"}`}>{r.summary}</span>
+            {r.span && <span className="text-xs text-ink-3 tabular-nums">{r.span}</span>}
             {r.lane && r.lane.machine && (
               <span className="text-xs text-ink-3">
                 {r.lane.label} on {r.lane.machine}

@@ -3,6 +3,7 @@ import type { GlyphKind } from "./StitchGlyph";
 // What each mark in the weave means, in the order the legend lists them.
 export const LEGEND: { kind: GlyphKind; label: string }[] = [
   { kind: "knot", label: "Waiting on you" },
+  { kind: "waited", label: "Waited on you" },
   { kind: "agent", label: "Agent working" },
   { kind: "command", label: "Command" },
   { kind: "working", label: "Working now" },

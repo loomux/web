@@ -43,6 +43,7 @@ Needs Docker and Node. CI runs it as the `e2e` job.
 | `auth` | wrong password refused, login, logout |
 | `chat` | a direct answer; an exact command order runs and shows its output and exit status |
 | `offers` | an offered command: Approve runs it, Deny runs nothing |
+| `waits` | LOOM-322: an agent's question shows on Today as waiting and is counted; once answered it stays there as an ended wait, no longer counted. Skipped against a server that doesn't record waits |
 | `devices` | LOOM-274: Settings → Devices names a linked terminal ("loomux TUI · <label>", from the server's `client_kind` and `label`) and the web's own sessions; signing the terminal out says it needs `loomux login` and ends its token (401) |
 | `watchers` | LOOM-275: a terminal's read-only watch (loomux/server LOOM-271), nobody driving. On a running command, the open inbox's row counts it ("1 watcher") on its 15 s list refresh and drops it once given back. On an agent task whose turn is over but stays open (its reply asks something), so nothing re-reads it on a timer, the open conversation names it ("Watched from the terminal on <label>") and drops it from the stream's task_hold alone, while the open inbox's decision card for it (LOOM-324: waiting for a reply, it is a card, not a row) counts it ("1 watcher") on its list refresh and drops it once given back |
 | `workspaces` | provision a workspace with an agent, a follow-up turn, then Archive, Reopen, Delete (with its confirmation) |

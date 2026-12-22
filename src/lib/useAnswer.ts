@@ -24,6 +24,8 @@ export function useAnswer() {
     onSettled: (_data, _err, a) => {
       void queryClient.invalidateQueries({ queryKey: ["conversations"] });
       void queryClient.invalidateQueries({ queryKey: ["conversation", a.conversationId] });
+      // What this answered has just ended, so Today's record of it is old.
+      void queryClient.invalidateQueries({ queryKey: ["waits"] });
     },
   });
 }

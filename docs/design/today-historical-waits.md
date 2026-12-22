@@ -1,7 +1,10 @@
 # Today: answered and past-day waits (LOOM-322, #125)
 
-Design only; nothing here is implemented. Server code is cited from
-loomux/server `359ce47`, web code from this repository at `3327c85`.
+Built as designed here, with approach C: the server records waits
+(`GET /api/v1/waits`, `waiting_since`) and the web draws them. Against a
+server without the record, Today draws open waits only. The sections below
+were written before that: "today's API" and the code they cite are
+loomux/server `359ce47` and this repository at `3327c85`.
 
 ## Intent
 
@@ -48,12 +51,11 @@ start moves to the reap time. The server change below stops that.
 | --- | --- | --- | --- |
 | A. Web only | Rebuild from conversation details and events | No server change | No answered prompts; reply waits end by guesswork; two requests per conversation; only the 60 most recently active conversations, so older days lose waits |
 | B. Server events | Add `wait_opened` / `wait_closed` to the audit trail | Reuses the events endpoint; old clients ignore unknown kinds | Still one request per conversation, with the same 60 cut; the client pairs events |
-| **C. Server record (recommended)** | A `waits` table and `GET /api/v1/waits` for a time range | One request holds the whole day; open and close are recorded as they happen | A schema migration and a new endpoint |
+| **C. Server record (picked)** | A `waits` table and `GET /api/v1/waits` for a time range | One request holds the whole day; open and close are recorded as they happen | A schema migration and a new endpoint |
 
 C is recommended because the hard part of a past day is knowing *which*
 conversations had a wait then, and only a list-level query answers that
-completely. **The pick between A, B and C is the owner's;** the rest of this
-document assumes C.
+completely. **C was picked.**
 
 ## One source for each half
 
@@ -83,7 +85,7 @@ web's refetch both need it to move for a new prompt.
    newest task of a conversation is deleted, an older waiting task reappears
    with its old time, so it is drawn over days when Needs you hid it (the
    agent was waiting; the client can't tell it was hidden).
-2. **Server** (ticket text at the end; not filed).
+2. **Server** (ticket text at the end).
 3. **Web**, after 2: read `/waits` and draw the ended waits, and start open
    task waits at `waiting_since`.
 
@@ -220,9 +222,10 @@ today.
 **Counts and the Inbox.** "N waiting on you" and the Inbox day strip count and
 draw open waits only, so the strip's knot always has a card to jump to.
 
-**Fetching.** `["waits", day.start]`, refreshed like the other lists on today.
+**Fetching.** `["waits", day.start]`, refreshed like the other lists, on a past
+day too: an open wait drawn there is only in this record once it ends.
 A `404` or `501` means an older server: no ended waits, no error. Any other
-failure draws the day without them and says so. When the day starts before
+failure says that some may be missing, and draws those it last read. When the day starts before
 `recorded_since`, say that some waits from before that date may be missing.
 
 ## Tests
@@ -252,7 +255,7 @@ API, both `Weave` and `DayTimeline`); #125 asks for the first two fixtures:
 The ended mark's exact glyph and tail weight; how the fake API serves the
 vectors.
 
-## Server ticket text (not filed)
+## Server ticket text
 
 > **Record when each wait on the user opens and closes, and list them by time
 > range** (for loomux/web#125, LOOM-322)
