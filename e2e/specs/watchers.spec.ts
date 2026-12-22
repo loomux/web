@@ -115,7 +115,9 @@ test("a read-only watch shows on the conversation, its list row and its decision
     await login(inbox);
     const listStream = inbox.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/stream");
     await inbox.goto("/");
-    const soon = (await listStream).ok() ? LIVE : REFRESHED;
+    const streamStatus = (await listStream).status();
+    expect([200, 404]).toContain(streamStatus);
+    const soon = streamStatus === 200 ? LIVE : REFRESHED;
     const row = inbox.getByRole("link", { name: /sleep 150/ });
     await expect(row).toBeVisible();
     await expect(row).not.toContainText("watcher");
