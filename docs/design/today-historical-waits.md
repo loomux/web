@@ -59,7 +59,7 @@ document assumes C.
 
 | | Comes from | Why |
 | --- | --- | --- |
-| **Open** waits | the current decisions, as now; a task wait's start is the server's `waiting_since` when it sends one | they agree with Needs you by construction, snooze included |
+| **Open** waits | the current decisions, as now; a task wait's start also uses the server's `waiting_since` | they agree with Needs you by construction, snooze included |
 | **Ended** waits | the server's record | only it knows both ends |
 
 The two are never merged or matched against each other. So there is no rule
@@ -108,14 +108,16 @@ GET /api/v1/waits?from=<RFC 3339>&to=<RFC 3339>
 `closed_at > from`. Oldest first. Auth as for every other list. The list is
 never paged; `to` minus `from` is at most 31 days, else `400`.
 `recorded_since` is the time from which no wait is missing: the latest of
-when the record was created, the retention horizon, and the point reached by
-any wait that was already open at the migration (below). It can move forward.
+when the record was created, the retention horizon, and the `closed_at` of any
+wait that was already open at the migration (below). It can move forward.
 
 A waiting task also gains `waiting_since`, the `opened_at` of its open wait:
 on each such task in `GET /conversations/{id}`, and on a list row of
 `GET /conversations` whose status is that wait's (the web falls back to the
 row when it has no detail). It is absent on every other task, takeovers
-included, and on a wait that was open at the migration. Both are additive.
+included. For a wait already open at the migration it is the migration time:
+the task was waiting then, though it may have started earlier. Both fields are
+additive.
 
 The server stores a row when a wait opens and completes it when it closes:
 
@@ -149,15 +151,13 @@ The server stores a row when a wait opens and completes it when it closes:
   `expires_at`: up to 15 minutes too long. Accepted, for a failing database.
 - Ended rows are pruned after `LOOMUX_EVENT_RETENTION`; open rows are kept.
 - No history before the migration and no backfill. A task or failed-turn wait
-  already open then is never served, because its real start isn't known
-  (`updated_at` moves), and replacing its prompt doesn't start one. So that
-  its absence shows, the migration stores a row without `opened_at` for each
-  (a conversation's newest task if it is waiting; a latest turn that failed).
-  The row closes by the rules above, and `recorded_since` is at least its
-  `closed_at`. While it is open, `recorded_since` is at least the live
-  decision's `since`: the task's `updated_at`, or the dispatch's
-  `finished_at`. A pending offer needs no such row: the restart that runs the
-  migration expires it.
+  already open then has no known start (`updated_at` moves). The migration
+  stores a row for each (a conversation's newest task if it is waiting; a
+  latest turn that failed), marked as already open, with the migration time as
+  `opened_at`. It follows the rules above, so replacing its prompt keeps it,
+  but `/waits` never serves it. Once it closes, the days it covered lack it,
+  so `recorded_since` moves to its `closed_at`. A pending offer needs no such
+  row: the restart that runs the migration expires it.
 
 ## Web behaviour
 
@@ -168,8 +168,9 @@ server's ended waits (none from an older server):
 1. Every ended wait that overlaps the day: one ended knot each, snoozed or not,
    because it is history.
 2. Every decision whose start is before the day's end: one open knot each,
-   from that start. The start is `waitingSince` (the task's or list row's
-   `waiting_since`), else `since`. On today the same knots are drawn as now.
+   from that start. The start is the earlier of `since` and `waitingSince`
+   (the task's or list row's `waiting_since`, when sent). On today the same
+   knots are drawn as now.
    `since` itself doesn't change, so the Inbox cards' age, sort, "Older" fold
    and snooze keys stay; after a replaced prompt the card shows the prompt's
    age and the timeline the whole wait.
@@ -216,8 +217,7 @@ draw open waits only, so the strip's knot always has a card to jump to.
 **Fetching.** `["waits", day.start]`, refreshed like the other lists on today.
 A `404` or `501` means an older server: no ended waits, no error. Any other
 failure draws the day without them and says so. When the day starts before
-`recorded_since`, say that answered waits from before that date may be
-missing.
+`recorded_since`, say that some waits from before that date may be missing.
 
 ## Tests
 
@@ -260,9 +260,10 @@ vectors.
 >
 > Add a `waits` table (migration) written in the same transaction as the task,
 > offer and dispatch changes it records, and `GET /api/v1/waits?from&to`,
-> which lists ended waits. Mark the waits already open at the migration, so
-> `recorded_since` moves past them. Return `waiting_since` on a waiting task in
-> `GET /conversations/{id}` and on its row in `GET /conversations`.
+> which lists ended waits. Mark the waits already open at the migration:
+> they aren't listed, and closing one moves `recorded_since`. Return
+> `waiting_since` on a waiting task in `GET /conversations/{id}` and on its row
+> in `GET /conversations`.
 > Contract, open and close rules, and retention: loomux/web
 > `docs/design/today-historical-waits.md`. Additive to API v1.
 >
