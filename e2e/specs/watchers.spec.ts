@@ -5,9 +5,16 @@ import { apiToken, ensureLocalTarget, login, newConversation, send, turnDone } f
 // LOOM-275 (TUI W3): watchers (loomux/server LOOM-271's watch holds) show
 // next to the holder, alone when nobody drives the task, and as a count in
 // a list row. An open conversation follows the stream's task_hold as one
-// comes and goes; the inbox, left open, follows its list's refresh, on an
-// activity row and on a decision card alike (LOOM-324: a conversation
+// comes and goes; the inbox, left open, follows the list stream (LOOM-323),
+// on an activity row and on a decision card alike (LOOM-324: a conversation
 // waiting for a reply is a card, not a row).
+
+// How soon the open inbox shows a change. Followed by the list stream, two
+// changes in a row fit well inside one 15 s refresh, so the refresh can't
+// have shown both. A server from before the stream answers it 404, and the
+// refresh is then all there is.
+const LIVE = 5_000;
+const REFRESHED = 20_000;
 
 type Conversation = { tasks: { id: string; kind: string; status: string; workspace_id?: string }[]; dispatches?: { status: string }[] };
 
@@ -106,18 +113,20 @@ test("a read-only watch shows on the conversation, its list row and its decision
 
     const inbox = await inboxContext.newPage();
     await login(inbox);
+    const listStream = inbox.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/stream");
     await inbox.goto("/");
+    const soon = (await listStream).ok() ? LIVE : REFRESHED;
     const row = inbox.getByRole("link", { name: /sleep 150/ });
     await expect(row).toBeVisible();
     await expect(row).not.toContainText("watcher");
 
     await terminal.watch(commandTask);
-    // The open inbox counts it on its next refresh (15 s), and says
-    // nothing about a holder: nobody drives.
-    await expect(row).toContainText("1 watcher", { timeout: 20_000 });
+    // The open inbox counts it, and says nothing about a holder: nobody
+    // drives.
+    await expect(row).toContainText("1 watcher", { timeout: soon });
     await expect(row).not.toContainText("Driven from");
     await terminal.release(commandTask);
-    await expect(row).not.toContainText("watcher", { timeout: 20_000 });
+    await expect(row).not.toContainText("watcher", { timeout: soon });
 
     // 2. The conversation, from the stream: an agent's task whose turn is
     // over but which stays open (awaiting input). The stand-in agent's reply
@@ -163,13 +172,12 @@ test("a read-only watch shows on the conversation, its list row and its decision
     const watched = page.getByRole("region", { name: `Watched from the terminal on ${terminal.label}` });
     await expect(watched).toBeVisible();
     await expect(watched).toContainText("read-only");
-    // The inbox's card counts it on the list's next refresh (15 s), and
-    // names no holder: nobody drives.
-    await expect(card).toContainText("1 watcher", { timeout: 20_000 });
+    // The inbox's card counts it too, and names no holder: nobody drives.
+    await expect(card).toContainText("1 watcher", { timeout: soon });
     await expect(card).not.toContainText("Driven from");
     await terminal.release(agentTask);
     await expect(watched).toHaveCount(0);
-    await expect(card).not.toContainText("watcher", { timeout: 20_000 });
+    await expect(card).not.toContainText("watcher", { timeout: soon });
   } finally {
     // Nothing left behind on the shared test server, whatever failed.
     try {

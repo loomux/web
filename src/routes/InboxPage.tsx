@@ -8,6 +8,7 @@ import { holderName, watchersLabel } from "../lib/holds";
 import { conversationStatus } from "../lib/status";
 import { formatRelativeTime } from "../lib/time";
 import { useApiClient } from "../lib/useApiClient";
+import { useListStream } from "../lib/useListStream";
 import { useNeedsYou } from "../lib/useNeedsYou";
 import { useDayWeave } from "../lib/useDayWeave";
 import { DayStrip } from "../today/DayStrip";
@@ -47,6 +48,8 @@ export function InboxPage() {
   const apiClient = useApiClient();
   const navigate = useNavigate();
   const needsYou = useNeedsYou();
+  // Holders and watchers on its rows and cards, as they come and go.
+  useListStream();
   const [search] = useSearchParams();
 
   // The installed app's "New conversation" shortcut opens /?new=1.
