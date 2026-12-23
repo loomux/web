@@ -14,27 +14,51 @@ import { useAuth } from "./authContext";
 // what changes after that, not what changed while the tab was hidden or
 // the connection down.
 //
+// Events that come while such a read is on its way share the one after it:
+// the server sends one per conversation, so a terminal signing out with
+// several open is a burst, and a read each would be a burst of list reads.
+//
 // A server from before the list stream refuses it (404); the list then
 // just keeps its refresh.
+const LIST = { queryKey: ["conversations"], exact: true };
+
 export function useListStream(): void {
   const { token, handleUnauthorized } = useAuth();
   const queryClient = useQueryClient();
   useEffect(() => {
     if (!token) return;
-    const read = () => queryClient.invalidateQueries({ queryKey: ["conversations"], exact: true });
-    const refresh = () => {
-      // The first list, still on its way, isn't dropped for a new one but
-      // joined: once it's there, read again.
-      const first = queryClient.getQueryData(["conversations"]) === undefined;
-      const done = read();
-      if (first) void done.then(read);
+    let reads = 0;
+    // The number of the read on its way, 0 for none.
+    let current = 0;
+    let again = false;
+    const read = () => {
+      const mine = ++reads;
+      current = mine;
+      // The page's first list, still on its way, isn't dropped for a new
+      // one but joined, and may be from before the change: read again
+      // once it's there.
+      again = queryClient.getQueryData(LIST.queryKey) === undefined && queryClient.isFetching(LIST) > 0;
+      void queryClient.invalidateQueries(LIST).then(() => {
+        if (current !== mine) return;
+        current = 0;
+        if (again) read();
+      });
     };
-    return openListStream(token, {
-      onEvent: refresh,
+    const close = openListStream(token, {
+      onEvent: () => {
+        if (current) again = true;
+        else read();
+      },
+      // Always a new read: one from before the connection was lost may
+      // never answer.
       onConnected: (connected) => {
-        if (connected) refresh();
+        if (connected) read();
       },
       onUnauthorized: () => handleUnauthorized(token),
     });
+    return () => {
+      current = -1;
+      close();
+    };
   }, [token, handleUnauthorized, queryClient]);
 }

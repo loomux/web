@@ -271,7 +271,9 @@ row, and only while the inbox is the screen shown. Its
 page read the list again at once. The list is read, not patched from the
 event, so an older refresh still on its way can't undo the change, and it
 is read again whenever the stream opens, since the stream doesn't replay
-what changed while it was down. The 15 s refresh stays: it carries
+what changed while it was down. The server sends one event per
+conversation, so those that come while a read is on its way share one more
+read after it. The 15 s refresh stays: it carries
 everything else a row shows, and it is all there is against a server from
 before the stream (`404`).
 The library handles

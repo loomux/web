@@ -31,6 +31,7 @@ let row: ConversationSummary;
 let listReads: number;
 // When set, answers the next list read in place of `row`.
 let holdNext: Promise<ConversationSummary> | null;
+let failing: boolean;
 
 function say(ev: Partial<ConversationHoldsEvent>) {
   const data = JSON.stringify({ conversation_id: "c1", held_by: null, watchers: 0, ...ev });
@@ -61,12 +62,17 @@ describe("the inbox's list stream", () => {
     row = plain();
     listReads = 0;
     holdNext = null;
+    failing = false;
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "/api/v1/conversations") {
         listReads++;
         const held = holdNext;
         holdNext = null;
+        if (failing) {
+          await held;
+          return new Response("", { status: 500 });
+        }
         return new Response(JSON.stringify({ conversations: [held ? await held : row] }));
       }
       if (url === "/api/v1/workspaces") return new Response(JSON.stringify({ workspaces: [] }));
@@ -141,6 +147,48 @@ describe("the inbox's list stream", () => {
     answer(plain());
     const { link } = await opening;
     await waitFor(() => expect(link()).toHaveTextContent("1 watcher"));
+  });
+
+  // The server sends one event per conversation that changed (a terminal
+  // signed out with several open, say): one read covers those that came
+  // before it, and one more those that came while it was on its way.
+  it("reads the list once more, not once per event, for a burst of them", async () => {
+    const { link } = await openInbox();
+    const before = listReads;
+    let answer!: (r: ConversationSummary) => void;
+    holdNext = new Promise((resolve) => (answer = resolve));
+    for (let i = 0; i < 6; i++) say({ conversation_id: `c${i}`, watchers: 1 });
+    expect(listReads).toBe(before + 1);
+
+    row = { ...plain(), watchers: 2 };
+    answer({ ...plain(), watchers: 1 });
+    await waitFor(() => expect(link()).toHaveTextContent("2 watchers"));
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    expect(listReads).toBe(before + 2);
+  });
+
+  // A read that never answers (the network changed while the tab was
+  // hidden) must not hold up the one the stream asks for on opening.
+  it("starts a new read when the stream opens, whatever is on its way", async () => {
+    const { link } = await openInbox();
+    holdNext = new Promise(() => {});
+    say({ watchers: 1 });
+    row = { ...plain(), watchers: 2 };
+    await act(() => stream().onopen(new Response("", { status: 200 })));
+    await waitFor(() => expect(link()).toHaveTextContent("2 watchers"));
+  });
+
+  it("doesn't read over and over when the first list fails", async () => {
+    failing = true;
+    let answer!: (r: ConversationSummary) => void;
+    holdNext = new Promise((resolve) => (answer = resolve));
+    const opening = openInbox().catch(() => undefined);
+    await waitFor(() => expect(listReads).toBe(1));
+    say({ watchers: 1 });
+    answer(plain());
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    expect(listReads).toBe(2);
+    await opening;
   });
 
   // The stream doesn't replay what changed while it was down.
