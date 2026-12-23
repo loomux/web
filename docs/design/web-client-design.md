@@ -59,6 +59,7 @@ All under `/api/v1/`, Bearer-token auth except `/login` and `/version`
 - `GET /conversations/{id}` — auth'd, `{conversation_id, tasks: [{id,
   workspace_id, kind, agent_type, status, created_at, updated_at,
   started_at?, completed_at?}, ...]}`, oldest first, `404` if unknown
+- `GET /stream` — auth'd, SSE, `event: conversation_holds` (LOOM-323)
 - `GET /conversations/{id}/stream` — auth'd, SSE, `event: task_update` /
   `data: {task_id, workspace_id, status, updated_at}` whenever the
   conversation's latest task's `(id, status, updated_at)` changes; `:
@@ -241,10 +242,10 @@ nothing about the turn, so it is shown more quietly than a holder:
   takeover, whose heading already names its holder. Inside the
   conversation the card leaves the line out: the banner names them.
 - The stream's `task_hold` covers watch holds too, so an open conversation
-  updates as a watcher comes or goes. List rows have no stream: they follow
-  the list's 15 s refresh, as `held_by` does, so a watch that comes and goes
-  between two refreshes may never show in a row. A hold event seen on an
-  open conversation marks the list stale, so going back to it is current.
+  updates as a watcher comes or goes. A hold event seen on an open
+  conversation marks the list stale, so going back to it is current.
+- The open inbox follows the list stream (LOOM-323, "Real-time updates"), so
+  a holder or watcher shows on its row or card as it comes and goes.
 - A server from before watch holds sends no `watch_holds` and no
   `watchers`, and none of this shows.
 
@@ -262,6 +263,19 @@ the job and task states. When the job ends, the conversation is refetched:
 the reply is in `messages`, a failure in `dispatches`. While the stream is
 down, the conversation is polled every 3s instead, only while a turn is in
 flight.
+
+The inbox opens one more stream, `GET /stream` (LOOM-323; loomux/server
+`docs/design/tui-client-design.md`, L1), for all its rows: never one per
+row, and only while the inbox is the screen shown. Its
+`conversation_holds` (`{conversation_id, held_by, watchers}`) makes the
+page read the list again at once. The list is read, not patched from the
+event, so an older refresh still on its way can't undo the change, and it
+is read again whenever the stream opens, since the stream doesn't replay
+what changed while it was down. The server sends one event per
+conversation, so those that come while a read is on its way share one more
+read after it. The 15 s refresh stays: it carries
+everything else a row shows, and it is all there is against a server from
+before the stream (`404`).
 The library handles
 reconnection on drop itself; no custom reconnect logic is written.
 

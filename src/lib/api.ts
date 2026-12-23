@@ -1241,8 +1241,19 @@ export type StreamEvent =
   | { type: "message_added"; data: MessageAddedEvent }
   | { type: "task_hold"; data: TaskHoldEvent };
 
-export interface StreamHandlers {
-  onEvent: (event: StreamEvent) => void;
+// The list stream (GET /stream, SSE; loomux/server LOOM-323): what it can
+// say about any conversation. `conversation_holds` is one row's holder and
+// watchers as they now are.
+export interface ConversationHoldsEvent {
+  conversation_id: string;
+  held_by: HeldBy | null;
+  watchers: number;
+}
+
+export type ListStreamEvent = { type: "conversation_holds"; data: ConversationHoldsEvent };
+
+export interface StreamHandlers<E = StreamEvent> {
+  onEvent: (event: E) => void;
   // The stream is up / down; it reconnects on its own after a drop.
   onConnected: (connected: boolean) => void;
   // The session is no longer valid: the stream stops for good.
@@ -1260,17 +1271,56 @@ export function streamRetryDelay(failures: number, random: () => number = Math.r
 }
 
 // openConversationStream follows a conversation's stream until the
-// returned function is called. Like every other call it sends the Bearer
-// token, which native EventSource can't (see docs/design/web-client-design.md
-// "Real-time updates"), so it uses fetchEventSource. A drop, or the server
-// ending the stream (a restart), is retried with backoff (streamRetryDelay),
-// which starts over once a connection opens. A hidden tab closes the
-// stream and opens it again when shown; that isn't a failure.
+// returned function is called.
 export function openConversationStream(
   token: string,
   conversationId: string,
   handlers: StreamHandlers,
   random: () => number = Math.random,
+): () => void {
+  return openStream(
+    token,
+    `/conversations/${encodeURIComponent(conversationId)}/stream`,
+    (event, data) => {
+      if (event === "task_update" || event === "dispatch_update" || event === "message_added" || event === "task_hold") {
+        let parsed = JSON.parse(data);
+        if (event === "task_update" && parsed && typeof parsed === "object") parsed = normalizeTask(parsed);
+        handlers.onEvent({ type: event, data: parsed } as StreamEvent);
+      }
+    },
+    handlers,
+    random,
+  );
+}
+
+// openListStream follows the list stream, one for every conversation,
+// until the returned function is called. A server from before it answers
+// 404 (onRefused).
+export function openListStream(token: string, handlers: StreamHandlers<ListStreamEvent>, random: () => number = Math.random): () => void {
+  return openStream(
+    token,
+    "/stream",
+    (event, data) => {
+      if (event === "conversation_holds") handlers.onEvent({ type: event, data: JSON.parse(data) });
+    },
+    handlers,
+    random,
+  );
+}
+
+// openStream follows the SSE stream at path. Like every other call it
+// sends the Bearer token, which native EventSource can't (see
+// docs/design/web-client-design.md "Real-time updates"), so it uses
+// fetchEventSource. A drop, or the server ending the stream (a restart),
+// is retried with backoff (streamRetryDelay), which starts over once a
+// connection opens. A hidden tab closes the stream and opens it again
+// when shown; that isn't a failure.
+function openStream(
+  token: string,
+  path: string,
+  onMessage: (event: string, data: string) => void,
+  handlers: Omit<StreamHandlers, "onEvent">,
+  random: () => number,
 ): () => void {
   const stopped = new AbortController();
   let current: AbortController | null = null;
@@ -1286,7 +1336,7 @@ export function openConversationStream(
   const connect = () => {
     const controller = new AbortController();
     current = controller;
-    void fetchEventSource(`${API_BASE}/conversations/${encodeURIComponent(conversationId)}/stream`, {
+    void fetchEventSource(`${API_BASE}${path}`, {
       headers: { Authorization: `Bearer ${token}` },
       signal: controller.signal,
       // Hidden tabs are handled here (onVisibility), not by fetchEventSource.
@@ -1309,12 +1359,7 @@ export function openConversationStream(
         handlers.onConnected(true);
       },
       onmessage(msg) {
-        if (!msg.data) return;
-        if (msg.event === "task_update" || msg.event === "dispatch_update" || msg.event === "message_added" || msg.event === "task_hold") {
-          let data = JSON.parse(msg.data);
-          if (msg.event === "task_update" && data && typeof data === "object") data = normalizeTask(data);
-          handlers.onEvent({ type: msg.event, data } as StreamEvent);
-        }
+        if (msg.data) onMessage(msg.event, msg.data);
       },
       onclose() {
         handlers.onConnected(false);
