@@ -30,7 +30,7 @@ const weave: WeaveModel = {
       ],
     },
   ],
-  knots: [{ key: "offer:o1", conversationId: "restart", laneId: "w-infra", since: T + 120 * MIN, label: "Wants approval" }],
+  knots: [{ key: "offer:o1", conversationId: "restart", title: "Restart the ingress", laneId: "w-infra", since: T + 120 * MIN, label: "Wants approval" }],
   omitted: 0,
 };
 
@@ -199,7 +199,7 @@ describe("Weave continuing work", () => {
           stitches: [{ ...dayWide.threads[0].stitches[0], start: T, continuedFrom: before }],
         },
       ],
-      knots: [{ key: "offer:old", conversationId: "restart", laneId: "w-ledger", since: before, continuedFrom: before, label: "Wants approval" }],
+      knots: [{ key: "offer:old", conversationId: "restart", title: "Restart the ingress", laneId: "w-ledger", since: before, continuedFrom: before, label: "Wants approval" }],
     };
     const { container } = renderAt(1200, model);
     expect(screen.getByRole("link", { name: /continuing since/ })).toBeInTheDocument();

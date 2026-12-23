@@ -71,6 +71,7 @@ export function useApiClient() {
       getTaskTranscript: (taskId: string, page?: { limit?: number; before?: string }) =>
         guarded((t) => api.getTaskTranscript(t, taskId, page)),
       getConversationEvents: (id: string) => guarded((t) => api.getConversationEvents(t, id)),
+      listWaits: (from: Date, to: Date) => guarded((t) => api.listWaits(t, from, to)),
       scanHostKey: (targetId: string) => guarded((t) => api.scanHostKey(t, targetId)),
       pinHostKey: (targetId: string, fingerprint: string) => guarded((t) => api.pinHostKey(t, targetId, fingerprint)),
       unpinHostKey: (targetId: string) => guarded((t) => api.unpinHostKey(t, targetId)),

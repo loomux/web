@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ConversationEvent, ConversationSummary, Target, WorkspaceSummary } from "./api";
+import type { ConversationEvent, ConversationSummary, Target, Wait, WorkspaceSummary } from "./api";
 import { buildWeave, dayBounds, DIRECT_LANE, type WeaveInput } from "./weave";
 
 const day = dayBounds(new Date(2026, 9, 8));
@@ -144,7 +144,7 @@ describe("buildWeave", () => {
     );
     const working = w.threads[0].stitches.at(-1)!;
     expect(working).toMatchObject({ kind: "working", laneId: "w-blog", start: at(14, 27), end: at(14, 30) });
-    expect(w.knots).toEqual([{ key: "offer:o1", conversationId: "restart", laneId: "w-infra", since: at(14, 28), label: "Wants approval" }]);
+    expect(w.knots).toEqual([{ key: "offer:o1", conversationId: "restart", title: "A conversation", laneId: "w-infra", since: at(14, 28), label: "Wants approval" }]);
     expect(w.lanes.map((l) => l.id)).toContain("w-infra");
   });
 
@@ -179,7 +179,7 @@ describe("buildWeave", () => {
     expect(agent.continuedFrom).toBe(started);
     expect(agent.end).toBe(at(0, 10));
     const knot = w.knots[0];
-    expect(knot.since).toBe(waitingSince);
+    expect(knot.since).toBe(day.start);
     expect(knot.continuedFrom).toBe(waitingSince);
   });
 
@@ -221,6 +221,13 @@ describe("buildWeave", () => {
     );
     expect(w.start).toBe(yesterday.start + 16 * 3_600_000);
     expect(w.end).toBe(yesterday.start + 18 * 3_600_000);
+  });
+
+  // The last two are names every object inherits.
+  it.each(["review", "toString", "__proto__"])("names a wait of a kind it doesn't know (%s), from a newer server", (kind) => {
+    const wait = { id: "w1", conversation_id: "c1", kind: kind as Wait["kind"], opened_at: iso(at(9)), closed_at: iso(at(10)), close_reason: "answered" };
+    const w = buildWeave(input({ ended: [wait] }));
+    expect(w.knots.map((k) => k.label)).toEqual(["Waiting on you"]);
   });
 });
 

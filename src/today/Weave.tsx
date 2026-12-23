@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { scaleTime } from "d3-scale";
 import { timeHour } from "d3-time";
 import type { Lane, Stitch, Weave as WeaveModel } from "../lib/weave";
+import { clock, endedSpan, hasEnded, when } from "./clock";
 import { fitTickLabels, tickAnchor, tickStepHours, widestLabelPx } from "./axis";
 import { useFontsVersion } from "./useFontsVersion";
 import { LEGEND } from "./legend";
@@ -11,7 +12,8 @@ import { StitchGlyph, StitchMark } from "./StitchGlyph";
 // The day as a weave (desktop): a lane per workspace under its machine,
 // on a real time axis; a thread per conversation crossing the lanes it
 // moved through; a stitch per step and a marigold knot per thing waiting
-// on you, with a dashed tail for how long. Every stitch and knot is a
+// on you, with a dashed tail for how long. A wait that has ended keeps its
+// place as an hourglass, its neutral tail closed by a bar (LOOM-322). Every stitch and knot is a
 // link to that point in its conversation: hover or focus says what it
 // was, Enter opens it, Left and Right move along the lane, Up and Down
 // to the next lane. The weave is one tab stop, not one per stitch.
@@ -25,16 +27,6 @@ const PAD_R = 18;
 const TICK_FONT_PX = 12;
 const NOW_FONT_PX = 11;
 
-function clock(t: number) {
-  return new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
-// The longer form for work that began before the day: enough to tell
-// which day it started, not just an hour that looks like today's.
-function when(t: number) {
-  return new Date(t).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-}
-
 interface Item {
   key: string;
   laneId: string;
@@ -44,7 +36,7 @@ interface Item {
   href: string;
   label: string;
   stitch?: Stitch;
-  knot?: boolean;
+  knot?: "knot" | "waited";
   // Set when it began before the axis: the mark starts at the edge and
   // the label says since when.
   continuedFrom?: number;
@@ -118,7 +110,6 @@ export function Weave({ weave, isToday, now }: { weave: WeaveModel; isToday: boo
   const nowShift = Math.max(0, nowPx + 2 - nowX);
   const clampTime = (t: number) => Math.max(weave.start, Math.min(weave.end, t));
 
-  const titleOf = new Map(weave.threads.map((t) => [t.conversationId, t.title] as const));
   const where = (lane?: Lane) => (lane ? (lane.machine ? `${lane.label} on ${lane.machine}` : lane.label) : "");
 
   const items: Item[] = [
@@ -138,21 +129,30 @@ export function Weave({ weave, isToday, now }: { weave: WeaveModel; isToday: boo
         continuedFrom: s.continuedFrom,
       })),
     ),
-    ...weave.knots.map((k) => ({
-      key: `knot:${k.key}`,
-      laneId: k.laneId,
-      x: x(clampTime(k.since)),
-      x2: x(clampTime(k.since)),
-      y: laneY(k.laneId),
-      href: `/conversations/${k.conversationId}`,
-      label:
-        k.continuedFrom !== undefined
-          ? `waiting since ${when(k.continuedFrom)}: ${k.label}, ${where(laneName(k.laneId))}. ${titleOf.get(k.conversationId) ?? ""}`.trim()
-          : `${clock(k.since)} ${k.label}, ${where(laneName(k.laneId))}. ${titleOf.get(k.conversationId) ?? ""}`.trim(),
-      knot: true,
-      continuedFrom: k.continuedFrom,
-    })),
+    ...weave.knots.map((k): Item => {
+      const ended = hasEnded(k);
+      const about = `${where(laneName(k.laneId))}. ${k.title}`;
+      return {
+        key: `knot:${k.key}`,
+        laneId: k.laneId,
+        x: x(clampTime(k.since)),
+        // An ended wait answers to the pointer all along its tail.
+        x2: x(clampTime(ended ? k.until : k.since)),
+        y: laneY(k.laneId),
+        href: `/conversations/${k.conversationId}`,
+        label: ended
+          ? `waited ${endedSpan(k)}: ${k.label}, ${k.reason}, ${about}`
+          : k.continuedFrom !== undefined
+            ? `waiting since ${when(k.continuedFrom)}: ${k.label}, ${about}`
+            : `${clock(k.since)} ${k.label}, ${about}`,
+        knot: ended ? "waited" : "knot",
+        continuedFrom: k.continuedFrom,
+      };
+    }),
   ];
+  // An ended wait often starts where a turn ended and ends where the next
+  // begins: drawn first, it never covers a stitch.
+  const drawn = [...items.filter((it) => it.knot === "waited"), ...items.filter((it) => it.knot !== "waited")];
 
   const byLane = new Map<string, Item[]>();
   for (const it of items) byLane.set(it.laneId, [...(byLane.get(it.laneId) ?? []), it]);
@@ -241,19 +241,19 @@ export function Weave({ weave, isToday, now }: { weave: WeaveModel; isToday: boo
           return <path key={t.conversationId} d={d} fill="none" stroke="var(--ink-3)" strokeOpacity="0.5" strokeWidth="1.5" />;
         })}
 
-        {/* How long each knot has waited. */}
-        {weave.knots.map((k) => (
-          <line
-            key={k.key}
-            x1={x(clampTime(k.since))}
-            x2={x(Math.max(k.since, isToday ? now : weave.end))}
-            y1={laneY(k.laneId)}
-            y2={laneY(k.laneId)}
-            stroke="var(--mari)"
-            strokeWidth="2"
-            strokeDasharray="4 4"
-          />
-        ))}
+        {/* How long each knot has waited, or did. */}
+        {weave.knots.map((k) => {
+          const y = laneY(k.laneId);
+          const x1 = x(clampTime(k.since));
+          const x2 = x(clampTime(k.until ?? (isToday ? now : weave.end)));
+          const stroke = hasEnded(k) ? "var(--ink-3)" : "var(--mari)";
+          return (
+            <g key={k.key} data-tail={hasEnded(k) ? "ended" : "open"} stroke={stroke} strokeWidth="2">
+              <line x1={x1} x2={x2} y1={y} y2={y} strokeDasharray="4 4" />
+              {hasEnded(k) && k.continuedUntil === undefined && <line x1={x2} x2={x2} y1={y - 5} y2={y + 5} />}
+            </g>
+          );
+        })}
 
         {isToday && (
           <g data-now transform={`translate(${nowX},0)`}>
@@ -264,7 +264,7 @@ export function Weave({ weave, isToday, now }: { weave: WeaveModel; isToday: boo
           </g>
         )}
 
-        {items.map((it) => {
+        {drawn.map((it) => {
           const span = it.stitch && it.x2 - it.x > 3;
           return (
             <g
@@ -314,7 +314,7 @@ export function Weave({ weave, isToday, now }: { weave: WeaveModel; isToday: boo
                 />
               ) : null}
               <g transform={`translate(${span ? it.x2 : it.x},${it.y})`}>
-                {it.knot ? <StitchMark kind="knot" size={12} /> : span && it.stitch!.kind !== "working" ? null : <StitchMark kind={it.stitch!.kind} size={11} />}
+                {it.knot ? <StitchMark kind={it.knot} size={12} /> : span && it.stitch!.kind !== "working" ? null : <StitchMark kind={it.stitch!.kind} size={11} />}
               </g>
             </g>
           );
