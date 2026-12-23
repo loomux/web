@@ -3,6 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { openListStream } from "./api";
 import { useAuth } from "./authContext";
 
+const LIST = { queryKey: ["conversations"], exact: true };
+
 // Keeps the conversation list current while a screen shows its rows
 // (LOOM-323): one stream for them all (GET /stream) says when a holder or
 // a watcher comes or goes, and the list is read again then, rather than
@@ -20,8 +22,6 @@ import { useAuth } from "./authContext";
 //
 // A server from before the list stream refuses it (404); the list then
 // just keeps its refresh.
-const LIST = { queryKey: ["conversations"], exact: true };
-
 export function useListStream(): void {
   const { token, handleUnauthorized } = useAuth();
   const queryClient = useQueryClient();
@@ -31,6 +31,8 @@ export function useListStream(): void {
     // The number of the read on its way, 0 for none.
     let current = 0;
     let again = false;
+    // The stream went down, or was closed while hidden, since it last opened.
+    let dropped = false;
     const read = () => {
       const mine = ++reads;
       current = mine;
@@ -50,9 +52,14 @@ export function useListStream(): void {
         else read();
       },
       // Always a new read: one from before the connection was lost may
-      // never answer.
+      // never answer. That goes for the page's first list too, which
+      // read() alone would join.
       onConnected: (connected) => {
-        if (connected) read();
+        if (connected) {
+          if (dropped && queryClient.getQueryData(LIST.queryKey) === undefined) void queryClient.cancelQueries(LIST);
+          read();
+        }
+        dropped = !connected;
       },
       onUnauthorized: () => handleUnauthorized(token),
     });

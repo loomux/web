@@ -14,6 +14,7 @@ type Options = {
   signal: AbortSignal;
   onopen: (res: Response) => Promise<void>;
   onmessage: (msg: { event: string; data: string }) => void;
+  onerror: (err: unknown) => unknown;
 };
 const sse = vi.hoisted(() => ({ opened: [] as { url: string; options: unknown }[] }));
 vi.mock("@microsoft/fetch-event-source", () => ({
@@ -176,6 +177,21 @@ describe("the inbox's list stream", () => {
     row = { ...plain(), watchers: 2 };
     await act(() => stream().onopen(new Response("", { status: 200 })));
     await waitFor(() => expect(link()).toHaveTextContent("2 watchers"));
+  });
+
+  it("starts the first list over too, when the stream comes back", async () => {
+    holdNext = new Promise(() => {});
+    const opening = openInbox();
+    await waitFor(() => expect(listReads).toBe(1));
+    // Opening for the first time leaves it be: it's just slow.
+    await act(() => stream().onopen(new Response("", { status: 200 })));
+    expect(listReads).toBe(1);
+
+    act(() => void stream().onerror(new Error("dropped")));
+    await act(() => stream().onopen(new Response("", { status: 200 })));
+    const { link } = await opening;
+    expect(link()).toBeVisible();
+    expect(listReads).toBe(2);
   });
 
   it("doesn't read over and over when the first list fails", async () => {
