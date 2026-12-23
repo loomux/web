@@ -27,8 +27,12 @@ export interface Decision {
   key: string;
   kind: DecisionKind;
   conversationId: string;
-  // When it started waiting.
+  // When it started waiting; for a prompt that replaced another, when it
+  // did, as the card, its fold and its snooze are about this prompt.
   since: string;
+  // When the whole wait began, by the server's record (LOOM-322): what the
+  // Today timeline draws from. Only an agent's waits carry it.
+  waitingSince?: string;
   workspaceId?: string;
   preview?: string;
   confirmation?: Confirmation;
@@ -90,6 +94,7 @@ export function deriveDecisions(summary: ConversationSummary, detail: Conversati
         key: `${summary.conversation_id}:${summary.status}@${summary.updated_at}`,
         kind,
         since: summary.updated_at,
+        waitingSince: kind === "takeover" ? undefined : summary.waiting_since,
       });
     }
     return out;
@@ -116,6 +121,7 @@ export function deriveDecisions(summary: ConversationSummary, detail: Conversati
       key: `task:${task.id}:${task.status}@${task.updated_at}`,
       kind: taskKind,
       since: task.updated_at,
+      waitingSince: taskKind === "takeover" ? undefined : task.waiting_since,
       task,
       question:
         taskKind === "awaiting"

@@ -27,7 +27,7 @@ const weave: Weave = {
       ],
     },
   ],
-  knots: [{ key: "offer:o1", conversationId: "restart", laneId: "w-infra", since: T + 120 * MIN, label: "Wants approval" }],
+  knots: [{ key: "offer:o1", conversationId: "restart", title: "Restart the ingress", laneId: "w-infra", since: T + 120 * MIN, label: "Wants approval" }],
   omitted: 0,
 };
 

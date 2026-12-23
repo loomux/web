@@ -3,7 +3,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { isTerminalDispatch } from "./dispatchTurn";
 import { limiter } from "./limit";
 import { useApiClient } from "./useApiClient";
-import { useNeedsYou } from "./useNeedsYou";
+import { LIST_REFRESH_MS, useNeedsYou } from "./useNeedsYou";
 import { buildWeave, dayBounds, type Weave } from "./weave";
 
 const eventsSlot = limiter(6);
@@ -21,8 +21,24 @@ function useMinuteClock() {
 // One day's weave (build-plan §8): the conversations that moved that day,
 // each one's audit trail (GET /conversations/{id}/events, at most six at
 // a time, refetched only when the conversation moves on), turns running
-// now, and, for today, the knots of what waits on you.
-export function useDayWeave(date: Date): { weave: Weave | null; now: number; isLoading: boolean; error: unknown } {
+// now, and the knots of what waited on you then: still open, from the
+// Inbox's decisions, or ended, from the server's record (LOOM-322).
+// ended: false leaves the latter out, for the Inbox's strip, whose every
+// knot has a card.
+export interface DayWeave {
+  weave: Weave | null;
+  now: number;
+  isLoading: boolean;
+  error: unknown;
+  // The ended waits couldn't be read, or read again: the day is drawn with
+  // those it last read, if any.
+  waitsFailed: boolean;
+  // Set when some of the day is from before the server's record of waits
+  // is complete: from when it is.
+  waitsRecordedSince?: number;
+}
+
+export function useDayWeave(date: Date, { ended = true }: { ended?: boolean } = {}): DayWeave {
   const apiClient = useApiClient();
   const now = useMinuteClock();
   const day = useMemo(() => dayBounds(date), [date]);
@@ -32,6 +48,14 @@ export function useDayWeave(date: Date): { weave: Weave | null; now: number; isL
   const list = useQuery({ queryKey: ["conversations"], queryFn: apiClient.listConversations });
   const workspaces = useQuery({ queryKey: ["workspaces"], queryFn: apiClient.listWorkspaces });
   const targets = useQuery({ queryKey: ["targets"], queryFn: apiClient.listTargets });
+  // Refreshed on a past day too: what still waits is drawn there as well,
+  // and once answered it is only in this record.
+  const waits = useQuery({
+    queryKey: ["waits", day.start],
+    queryFn: () => apiClient.listWaits(new Date(day.start), new Date(day.end)),
+    enabled: ended && now >= day.start,
+    refetchInterval: LIST_REFRESH_MS,
+  });
 
   const summaries = useMemo(() => list.data?.conversations ?? [], [list.data]);
   const inDay = useMemo(
@@ -83,10 +107,12 @@ export function useDayWeave(date: Date): { weave: Weave | null; now: number; isL
     return buildWeave({
       day,
       now,
-      summaries: inDay,
+      summaries,
       eventsById,
       running,
-      decisions: isToday ? [...needsYou.current, ...needsYou.older] : [],
+      // Nothing has waited yet on a day to come.
+      decisions: now >= day.start ? [...needsYou.current, ...needsYou.older] : [],
+      ended: ended ? (waits.data?.waits ?? []) : [],
       workspaces: workspaces.data.workspaces ?? [],
       targets: targets.data.targets ?? [],
       limit: LIMIT,
@@ -94,12 +120,16 @@ export function useDayWeave(date: Date): { weave: Weave | null; now: number; isL
     // events/runningDetails are new arrays each render; their keys say when
     // their data changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [list.data, workspaces.data, targets.data, inDay, eventsKey, runningKey, day, now, isToday, needsYou.current, needsYou.older]);
+  }, [list.data, workspaces.data, targets.data, inDay, eventsKey, runningKey, day, now, needsYou.current, needsYou.older, ended, waits.data]);
+
+  const recordedSince = ended && waits.data ? Date.parse(waits.data.recorded_since) : undefined;
 
   return {
     now,
-    weave: weave && { ...weave, omitted: weave.omitted + Math.max(0, summaries.filter((s) => Date.parse(s.updated_at) >= day.start).length - LIMIT) },
+    weave,
     isLoading: list.isLoading || workspaces.isLoading || targets.isLoading,
     error: list.error ?? workspaces.error ?? targets.error,
+    waitsFailed: ended && waits.isError,
+    waitsRecordedSince: recordedSince !== undefined && recordedSince > day.start ? recordedSince : undefined,
   };
 }

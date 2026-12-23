@@ -128,6 +128,32 @@ export interface ConversationSummary {
   watchers?: number;
   // Its newest offer still waiting on a yes (LOOM-267). Left out when none.
   pending_confirmation_id?: string;
+  // When the wait its status is about began, on a needs_attention or
+  // awaiting_input row (loomux/server LOOM-322). Absent from older servers.
+  waiting_since?: string;
+}
+
+// A stretch of time a conversation waited on the user, now over
+// (loomux/server LOOM-322).
+export interface Wait {
+  id: string;
+  conversation_id: string;
+  kind: "offer" | "prompt" | "awaiting" | "failed";
+  opened_at: string;
+  closed_at: string;
+  // answered, expired or ended; read any other as ended.
+  close_reason: string;
+  // It may have been deleted since.
+  workspace_id?: string;
+  task_id?: string;
+  dispatch_id?: string;
+  confirmation_id?: string;
+}
+
+export interface WaitsPage {
+  waits: Wait[];
+  // From when none is missing.
+  recorded_since: string;
 }
 
 // A list row's holder (LOOM-267): the active drive hold's who and when.
@@ -192,6 +218,10 @@ export interface ConversationTask {
   // LOOM-271). [] when nobody watches; absent from older servers. A watch
   // hold is never in `hold`.
   watch_holds?: TaskHold[] | null;
+  // When it began to wait on the user, while it does: earlier than
+  // updated_at if one prompt replaced another (loomux/server LOOM-322).
+  // Absent from older servers.
+  waiting_since?: string;
 }
 
 // A prompt read off an agent's pane (LOOM-97): an approval, a question or
@@ -1084,6 +1114,18 @@ export const api = {
       `/conversations/${encodeURIComponent(conversationId)}/events`,
       token,
     ),
+
+  // The waits on the user that ended and overlap from..to, null from a
+  // server without that record (loomux/server LOOM-322).
+  listWaits: async (token: string, from: Date, to: Date): Promise<WaitsPage | null> => {
+    const range = new URLSearchParams({ from: from.toISOString(), to: to.toISOString() });
+    try {
+      return await request<WaitsPage>(`/waits?${range}`, token);
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 404 || err.status === 501)) return null;
+      throw err;
+    }
+  },
 
   scanHostKey: (token: string, targetId: string) =>
     request<HostKeyScan>(`/targets/${encodeURIComponent(targetId)}/scan-host-key`, token, { method: "POST" }),

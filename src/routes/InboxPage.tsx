@@ -58,7 +58,7 @@ export function InboxPage() {
   const [showSnoozed, setShowSnoozed] = useState(false);
   const [olderOpen, setOlderOpen] = useState(false);
   const [today] = useState(() => new Date());
-  const day = useDayWeave(today);
+  const day = useDayWeave(today, { ended: false });
 
   // A knot in the day strip jumps to its card (opening the older fold if
   // that's where it is).
