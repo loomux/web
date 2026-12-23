@@ -182,6 +182,12 @@ const WAIT_LABEL: Record<DecisionKind, string> = {
   takeover: "Taken over", // never a knot
 };
 
+// An ended wait's kind comes from the server, and a newer one may send a
+// kind with no name here.
+function waitLabel(kind: DecisionKind): string {
+  return Object.hasOwn(WAIT_LABEL, kind) ? WAIT_LABEL[kind] : "Waiting on you";
+}
+
 function titleOf(s: ConversationSummary): string {
   return s.preview || "Untitled conversation";
 }
@@ -254,7 +260,7 @@ export function buildWeave(input: WeaveInput): Weave {
   const knots: Knot[] = waitsOfDay(day, input.decisions, input.ended ?? []).map(({ ref, kind, workspaceId, ...wait }) => {
     const laneId = workspaceId && wsById.has(workspaceId) ? workspaceId : DIRECT_LANE;
     usedLanes.add(laneId);
-    return { ...wait, key: ref, title: titles.get(wait.conversationId) ?? "A conversation", laneId, label: WAIT_LABEL[kind] };
+    return { ...wait, key: ref, title: titles.get(wait.conversationId) ?? "A conversation", laneId, label: waitLabel(kind) };
   });
 
   // Lanes: workspaces that saw work today, grouped by machine in name

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ConversationEvent, ConversationSummary, Target, WorkspaceSummary } from "./api";
+import type { ConversationEvent, ConversationSummary, Target, Wait, WorkspaceSummary } from "./api";
 import { buildWeave, dayBounds, DIRECT_LANE, type WeaveInput } from "./weave";
 
 const day = dayBounds(new Date(2026, 9, 8));
@@ -221,6 +221,13 @@ describe("buildWeave", () => {
     );
     expect(w.start).toBe(yesterday.start + 16 * 3_600_000);
     expect(w.end).toBe(yesterday.start + 18 * 3_600_000);
+  });
+
+  // The last two are names every object inherits.
+  it.each(["review", "toString", "__proto__"])("names a wait of a kind it doesn't know (%s), from a newer server", (kind) => {
+    const wait = { id: "w1", conversation_id: "c1", kind: kind as Wait["kind"], opened_at: iso(at(9)), closed_at: iso(at(10)), close_reason: "answered" };
+    const w = buildWeave(input({ ended: [wait] }));
+    expect(w.knots.map((k) => k.label)).toEqual(["Waiting on you"]);
   });
 });
 

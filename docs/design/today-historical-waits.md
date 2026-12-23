@@ -126,18 +126,30 @@ The server stores a row when a wait opens and completes it when it closes:
 | Kind | Opens | Closes (`close_reason`) |
 | --- | --- | --- |
 | `offer` | the offer is made | approved or denied (`answered`); past `expires_at` (`expired`, `closed_at` = `expires_at`, also worked out on read while the row is still open); expired early by a restart (`expired`, at the restart) |
-| `prompt` | a task goes into needs-attention from another status. A prompt replacing a prompt keeps the open wait; it opens a new one only if this task's last wait was ended by another task | it goes back to running (`answered`); anything else (`ended`) |
-| `awaiting` | an agent task becomes awaiting-input, at the end of a turn or when a takeover hold is released | the task goes to running (`answered`); taken over, completed, failed or deleted (`ended`) |
+| `prompt` | a task goes into needs-attention from another status. A prompt replacing a prompt keeps the open wait; it opens a new one only if this task's last wait was ended by another task | it goes back to running, or fails because of the reply, below (`answered`); anything else (`ended`) |
+| `awaiting` | an agent task becomes awaiting-input, at the end of a turn or when a takeover hold is released | the task goes to running, or fails because of the reply, below (`answered`); taken over, completed, deleted or failed any other way (`ended`) |
 | `failed` | a dispatch ends failed or interrupted, except `cancelled` and `taken_over` | the conversation's next dispatch is submitted (`answered`) |
 
 - At most one task wait (`prompt` or `awaiting`) per conversation is open:
   creating or transitioning another task of that conversation, a command or
   one-shot included, closes it (`ended`). Needs you looks only at the task
   with the newest `updated_at`.
+- **A reply answers even when it doesn't reach the agent.** A waiting task
+  that fails with `session_lost` (its session was reaped or lost),
+  `agent_exited` or `send_failed` closes its wait as `answered`: only a reply
+  fails a waiting task with these. `target_unreachable` counts only with a
+  dispatch, queued or running, sent since the wait opened, because a target
+  can also be lost while the turn that opened the wait is still being relayed.
+  A cancel, a takeover, a duplicate task being retired, a failure inside
+  Loomux (`internal`) and a reply that starts a task in another workspace
+  stay `ended`.
 - Command and one-shot tasks never open a wait.
-- If the relay of the same turn then completes the task, the `awaiting` row is
-  **deleted**, on purpose. The task reads awaiting-input while the relay runs,
-  but nothing was ever asked of the user.
+- If the relay of the same turn then completes or fails the task, the
+  `awaiting` row is **deleted**, on purpose. The task reads awaiting-input
+  while the relay runs, but nothing was ever asked of the user. The server
+  knows the same turn by its dispatch, queued or running and created no later
+  than the wait opened. A turn without one (`loomuxd -message`) keeps the row,
+  which closes by the rules above.
 - A direct answer changes no task, so it leaves an `awaiting` wait open, as
   the live view does.
 - **Reaping must stop moving `updated_at`** (`SetTaskReapedAt`). Today it
@@ -213,8 +225,8 @@ today.
 
 - Open: as now ("waiting since …").
 - Ended: "waited 6:40 PM to 9:05 AM" in the reader's locale, with the date on
-  whichever end is outside the day; then the kind's label, and "answered",
-  "expired" or "ended".
+  whichever end is outside the day; then the kind's label ("Waiting on you"
+  for a kind the web doesn't know), and "answered", "expired" or "ended".
 - Phone timeline: open waits stay first; ended waits sort with the turns, by
   when they ended, and read "Waited 14 h 25 m · Waiting for your reply ·
   answered".
