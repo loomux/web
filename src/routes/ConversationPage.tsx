@@ -152,6 +152,8 @@ export function ConversationPage() {
     };
   };
   const send = (text: string) => {
+    // Your own message is always shown, even if you had scrolled up.
+    stick.current = true;
     void c.send(text, { onAccepted: () => setDraft(""), onRejected: giveBack() });
   };
 

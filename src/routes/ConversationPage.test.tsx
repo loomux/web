@@ -1074,4 +1074,27 @@ describe("ConversationPage", () => {
       expect(await screen.findByLabelText("Message the agent fleet")).toHaveValue("");
     });
   });
+
+  it("shows the message you send even if you had scrolled up", async () => {
+    localStorage.setItem("loomux.token", "tok-1");
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/dispatch")) return new Promise<Response>(() => {});
+      return jsonResponse({ conversation_id: "abc123", tasks: [], messages: [{ id: "m1", role: "user", content: "earlier", task_id: "", created_at: new Date().toISOString() }], dispatches: [], targets: [], workspaces: [], events: [] });
+    }) as typeof fetch;
+    renderPage();
+    await log().findByText("earlier");
+    const scroller = screen.getByRole("log", { name: "Messages" }).parentElement!;
+    Object.defineProperties(scroller, { scrollHeight: { value: 5000 }, clientHeight: { value: 600 } });
+    fireEvent.scroll(scroller, { target: { scrollTop: 0 } });
+    const intoView = vi.fn();
+    Element.prototype.scrollIntoView = intoView;
+    try {
+      await userEvent.type(screen.getByLabelText("Message the agent fleet"), "my newest message");
+      await userEvent.click(screen.getByRole("button", { name: "Send" }));
+      await log().findByText("my newest message");
+      expect(intoView).toHaveBeenCalled();
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
 });
