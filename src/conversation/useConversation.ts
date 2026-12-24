@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, type Confirmation, type Dispatch } from "../lib/api";
 import { isTerminalDispatch, turnStage } from "../lib/dispatchTurn";
+import { draftEra, readUnansweredSend, writeUnansweredSend, type UnansweredSend } from "../lib/draft";
 import { drivingHold, watchHolds } from "../lib/holds";
 import { newId } from "../lib/id";
 import { useApiClient } from "../lib/useApiClient";
@@ -180,18 +181,23 @@ export function useConversation(conversationId: string | null) {
   ) {
     if (!conversationId || busy) return;
     onAccepted?.();
+    // One from before a reload, or a look at another screen.
+    unsent.current ??= readUnansweredSend(conversationId);
+    const era = draftEra();
     setError(null);
     setPendingUser(text);
     setSending(true);
     const u = unsent.current;
     const key = u && u.text === text && u.confirmationId === confirmationId ? u.key : newId();
     unsent.current = null;
+    // The conversation's current workspace goes along as workspace_hint
+    // (LOOM-87), so a follow-up lands back in it: its latest agent task's.
+    // A command task runs in the target's shell workspace, which the router
+    // is never offered, so it says nothing about where the work is.
+    // Sent again under its key, a message goes with the hint it had.
+    const again = u?.key === key;
+    const workspaceHint = again ? (u as UnansweredSend).workspaceHint : history?.tasks.findLast((t) => t.kind === "agent")?.workspace_id;
     try {
-      // The conversation's current workspace goes along as workspace_hint
-      // (LOOM-87), so a follow-up lands back in it: its latest agent task's.
-      // A command task runs in the target's shell workspace, which the router
-      // is never offered, so it says nothing about where the work is.
-      const workspaceHint = history?.tasks.findLast((t) => t.kind === "agent")?.workspace_id;
       const accepted = await apiClient.dispatch(
         conversationId,
         text,
@@ -200,6 +206,15 @@ export function useConversation(conversationId: string | null) {
         confirmationId,
       );
       if (accepted.dispatch_id) setFollowed(accepted);
+      writeUnansweredSend(conversationId, null);
+      // The first one arrived after all, and its turn is over: nothing new runs.
+      if (again && isTerminalDispatch(accepted.status)) {
+        setError(
+          accepted.status === "succeeded"
+            ? "This message had already reached Loomux, so it wasn't sent again. Send it once more if you want it repeated."
+            : "This message had already reached Loomux, but its turn didn't finish. Send it again to run it.",
+        );
+      }
       await refetchHistory();
       setPendingUser(null);
     } catch (err) {
@@ -225,6 +240,9 @@ export function useConversation(conversationId: string | null) {
           unsent.current = { text, confirmationId, key };
         }
         setPendingUser(null);
+        const kept = unsent.current && { ...unsent.current, workspaceHint };
+        unsent.current = kept;
+        if (era === draftEra()) writeUnansweredSend(conversationId, kept);
         onRejected?.(text);
         if (err instanceof ApiError && err.status === 503) {
           setError("Loomux is restarting. Your message wasn't sent; try again in a moment.");

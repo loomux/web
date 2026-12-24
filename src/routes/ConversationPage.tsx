@@ -15,6 +15,7 @@ import type { Confirmation, Dispatch } from "../lib/api";
 import { isTerminalDispatch } from "../lib/dispatchTurn";
 import { drivingHold } from "../lib/holds";
 import type { ConversationDetail, Decision, DecisionKind } from "../lib/needsYou";
+import { draftEra, joinDrafts, readDraft, writeDraft } from "../lib/draft";
 import { machinePlan, offerAction, offerHeading } from "../lib/offerText";
 import { formatRelativeTime } from "../lib/time";
 import { useApiClient } from "../lib/useApiClient";
@@ -129,14 +130,30 @@ export function ConversationPage() {
   const conversationId = id ?? null;
   const location = useLocation();
   const c = useConversation(conversationId);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(() => readDraft(conversationId));
+  // Written here before, so this conversation is real even if the server
+  // never got its first message.
+  const [hadDraft] = useState(draft !== "");
   const [tasksOpen, setTasksOpen] = useState(false);
 
   const firstUser = c.messages.find((m) => m.role === "user")?.text;
   const title = firstUser ? firstUser.split("\n")[0] : "New conversation";
   useDocumentTitle(firstUser ? title.slice(0, 60) : "New conversation");
 
-  const send = (text: string) => void c.send(text, { onAccepted: () => setDraft(""), onRejected: (t) => setDraft((d) => d || t) });
+  // An unsent message goes back into the composer, and into its saved draft
+  // at once: a refused session has already taken this page away. In front
+  // of what was typed since, and not after logging out.
+  const giveBack = () => {
+    const era = draftEra();
+    return (text: string) => {
+      if (era !== draftEra()) return;
+      writeDraft(conversationId, joinDrafts(text, readDraft(conversationId)));
+      setDraft((d) => joinDrafts(text, d));
+    };
+  };
+  const send = (text: string) => {
+    void c.send(text, { onAccepted: () => setDraft(""), onRejected: giveBack() });
+  };
 
   // A message held while a turn ran (principles 6). The server reads the
   // next message as the answer to whatever is waiting (router
@@ -146,6 +163,9 @@ export function ConversationPage() {
   // unsent, to be sent on purpose after the card is answered.
   const [queued, setQueued] = useState<{ text: string; after: string } | null>(null);
   const [held, setHeld] = useState(false);
+  // A held message is only in this page, so it's saved with the draft.
+  const unsent = joinDrafts(queued?.text ?? "", draft);
+  useEffect(() => writeDraft(conversationId, unsent), [conversationId, unsent]);
   const { send: sendNow, history } = c;
   const settled = queued ? history?.dispatches?.find((d) => d.dispatch_id === queued.after) : undefined;
   const turnSettled = !!settled && isTerminalDispatch(settled.status) && !c.inFlight && !c.sending;
@@ -158,14 +178,14 @@ export function ConversationPage() {
 
   function release(text: string, blocked: boolean) {
     if (blocked) {
-      setDraft((d) => (d ? `${text}\n${d}` : text));
+      setDraft((d) => joinDrafts(text, d));
       setQueued(null);
       setHeld(true);
       return;
     }
     void sendNow(text, {
       onAccepted: () => setQueued(null),
-      onRejected: (t) => setDraft((d) => d || t),
+      onRejected: giveBack(),
     });
   }
 
@@ -243,7 +263,7 @@ export function ConversationPage() {
   // is expected; the New conversation buttons say so in the navigation.
   // Anything else that 404s doesn't exist.
   const fresh = (location.state as { fresh?: boolean } | null)?.fresh === true;
-  if (c.notFound && !fresh && c.messages.length === 0 && !c.sending && !c.inFlight) {
+  if (c.notFound && !fresh && !hadDraft && c.messages.length === 0 && !c.sending && !c.inFlight) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-10 md:px-8">
         <h1 className="text-[1.75rem] font-extrabold text-ink">Conversation not found</h1>
@@ -262,7 +282,7 @@ export function ConversationPage() {
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-lg font-extrabold text-ink">{title}</h1>
             <p className="flex flex-wrap items-center gap-x-3 text-sm text-ink-2">
-              {c.latestWorkspaceName && <span>workspace: {c.latestWorkspaceName}</span>}
+              {c.latestWorkspaceName && <span className="min-w-0">workspace: {c.latestWorkspaceName}</span>}
               {c.history && (
                 <span className="inline-flex items-center gap-1.5">
                   <span aria-hidden="true" className={`size-2 rounded-full ${c.connected ? "bg-good" : "bg-ink-3"}`} />
@@ -388,7 +408,7 @@ export function ConversationPage() {
             setDraft("");
           }}
           onUnqueue={() => {
-            setDraft(queued?.text ?? "");
+            setDraft((d) => joinDrafts(queued?.text ?? "", d));
             setQueued(null);
           }}
           autoFocusKey={`${conversationId}:${c.busy}`}

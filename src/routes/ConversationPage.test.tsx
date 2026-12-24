@@ -1,9 +1,11 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ProtectedRoute } from "../components/ProtectedRoute";
 import { AuthProvider } from "../lib/auth";
+import { clearDrafts } from "../lib/draft";
 import { ConversationPage, ConversationRoute } from "./ConversationPage";
 
 const stream = vi.hoisted(() => ({
@@ -27,7 +29,10 @@ function page(queryClient: QueryClient, conversationId = "abc123", fresh = false
       <MemoryRouter initialEntries={[{ pathname: `/conversations/${conversationId}`, state: fresh ? { fresh: true } : null }]}>
         <AuthProvider>
           <Routes>
-            <Route path="/conversations/:id" element={<ConversationPage />} />
+            <Route element={<ProtectedRoute />}>
+              <Route path="/conversations/:id" element={<ConversationPage />} />
+            </Route>
+            <Route path="/login" element={<p>login page</p>} />
           </Routes>
         </AuthProvider>
       </MemoryRouter>
@@ -50,6 +55,7 @@ describe("ConversationPage", () => {
     stream.state = { event: null, dispatchEvent: null, connected: false };
     globalThis.fetch = originalFetch;
     localStorage.clear();
+    sessionStorage.clear();
     vi.restoreAllMocks();
   });
 
@@ -986,5 +992,86 @@ describe("ConversationPage", () => {
     renderPage("brand-new", true);
     expect(await screen.findByText("Start the conversation")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "New conversation" })).toBeInTheDocument();
+  });
+
+  describe("the draft", () => {
+    const serveEmpty = () => {
+      localStorage.setItem("loomux.token", "tok-1");
+      globalThis.fetch = vi.fn(async () => jsonResponse({ conversation_id: "abc123", tasks: [], messages: [], dispatches: [], targets: [], workspaces: [], events: [] })) as typeof fetch;
+    };
+
+    it("is still there after a reload, in its own conversation only", async () => {
+      serveEmpty();
+      const first = renderPage();
+      await userEvent.type(await screen.findByLabelText("Message the agent fleet"), "half a thought");
+      first.unmount();
+
+      const other = renderPage("other");
+      expect(await screen.findByLabelText("Message the agent fleet")).toHaveValue("");
+      other.unmount();
+
+      renderPage();
+      expect(await screen.findByLabelText("Message the agent fleet")).toHaveValue("half a thought");
+    });
+
+    // After the login that follows, the address no longer says "new"
+    // (state.fresh), and the server has never heard of the conversation.
+    it("shows a new conversation's first message again, not \"Conversation not found\"", async () => {
+      localStorage.setItem("loomux.token", "tok-1");
+      sessionStorage.setItem("loomux.draft.abc123", "my first message");
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL) =>
+        String(input).includes("/conversations/") ? jsonResponse({ error: "no such conversation" }, 404) : jsonResponse({ targets: [], workspaces: [], events: [] }),
+      ) as typeof fetch;
+      renderPage();
+      const composer = await screen.findByLabelText("Message the agent fleet");
+      expect(composer).toHaveValue("my first message");
+      await waitFor(() => expect(screen.queryByText("Loading the conversation…")).not.toBeInTheDocument());
+      await userEvent.clear(composer);
+      expect(screen.queryByText("Conversation not found")).not.toBeInTheDocument();
+    });
+
+    // The send clears the box first, so only what's saved can bring it back.
+    it("keeps the message when the session turns out to have ended as it's sent", async () => {
+      localStorage.setItem("loomux.token", "tok-1");
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL) =>
+        String(input).endsWith("/dispatch")
+          ? jsonResponse({ error: "session expired" }, 401)
+          : jsonResponse({ conversation_id: "abc123", tasks: [], messages: [], dispatches: [], targets: [], workspaces: [], events: [] }),
+      ) as typeof fetch;
+      renderPage();
+      await userEvent.type(await screen.findByLabelText("Message the agent fleet"), "do it");
+      await userEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByText("login page")).toBeInTheDocument();
+      await waitFor(() => expect(sessionStorage.getItem("loomux.draft.abc123")).toBe("do it"));
+    });
+
+    it("isn't put back by a send that fails after logging out", async () => {
+      localStorage.setItem("loomux.token", "tok-1");
+      let fail!: (e: Error) => void;
+      globalThis.fetch = vi.fn((input: RequestInfo | URL) =>
+        String(input).endsWith("/dispatch")
+          ? new Promise<Response>((_, reject) => (fail = reject))
+          : Promise.resolve(jsonResponse({ conversation_id: "abc123", tasks: [], messages: [], dispatches: [], targets: [], workspaces: [], events: [] })),
+      ) as typeof fetch;
+      const page = renderPage();
+      await userEvent.type(await screen.findByLabelText("Message the agent fleet"), "do it");
+      await userEvent.click(screen.getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(fail).toBeDefined());
+      page.unmount();
+      clearDrafts(); // what logging out does
+      await act(async () => fail(new TypeError("Failed to fetch")));
+      expect(Object.keys(sessionStorage).filter((k) => k.startsWith("loomux.draft."))).toEqual([]);
+    });
+
+    it("is gone once it's sent", async () => {
+      serveEmpty();
+      const first = renderPage();
+      await userEvent.type(await screen.findByLabelText("Message the agent fleet"), "do it");
+      await userEvent.click(screen.getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(screen.getByLabelText("Message the agent fleet")).toHaveValue(""));
+      first.unmount();
+      renderPage();
+      expect(await screen.findByLabelText("Message the agent fleet")).toHaveValue("");
+    });
   });
 });

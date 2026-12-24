@@ -122,6 +122,7 @@ describe("ConversationPage async dispatch (LOOM-81)", () => {
   afterEach(() => {
     globalThis.fetch = originalFetch;
     localStorage.clear();
+    sessionStorage.clear();
     vi.restoreAllMocks();
   });
 
@@ -348,6 +349,74 @@ describe("ConversationPage async dispatch (LOOM-81)", () => {
       expect(within(screen.getByRole("log", { name: "Messages" })).queryByText("check disk")).not.toBeInTheDocument();
     });
 
+    // The answer may have been lost, not the message: the same text sent
+    // again after a reload must not start a second turn.
+    it("sent again after a reload still reuses its idempotency key", async () => {
+      const user = userEvent.setup();
+      const server = fakeServer({ messages: [], tasks: [], dispatches: [] });
+      server.respondWith(() => {
+        throw new TypeError("Failed to fetch");
+      });
+      const first = renderPage();
+      await sendText(user, "check disk");
+      await failed();
+      first.unmount();
+
+      renderPage();
+      expect(await screen.findByPlaceholderText(/message the agent fleet/i)).toHaveValue("check disk");
+      await user.click(screen.getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(server.posts).toHaveLength(2));
+      expect(server.posts[1].headers.get("Idempotency-Key")).toBe(server.posts[0].headers.get("Idempotency-Key"));
+    });
+
+    // The server compares the whole request under a key, workspace_hint
+    // included: it must go again as it went, though the turn that did start
+    // has made a workspace since.
+    it("sent again after the turn it started made a workspace is the same request", async () => {
+      const user = userEvent.setup();
+      const conv = { messages: [] as unknown[], tasks: [] as unknown[], dispatches: [] as unknown[] };
+      const server = fakeServer(conv);
+      server.respondWith(() => {
+        throw new TypeError("Failed to fetch");
+      });
+      const first = renderPage();
+      await sendText(user, "check disk");
+      await failed();
+      first.unmount();
+
+      conv.messages = [userMsg("m1", "check disk", "d1")];
+      conv.tasks = [{ id: "t1", workspace_id: "ws-1", kind: "agent", agent_type: "claude-code", status: "completed", created_at: T0, updated_at: T0 }];
+      conv.dispatches = [{ dispatch_id: "d1", conversation_id: "abc123", status: "succeeded", created_at: T0, finished_at: T0 }];
+      server.respondWith(() => jsonResponse({ dispatch_id: "d1", conversation_id: "abc123", status: "succeeded", created_at: T0, finished_at: T0 }, 202));
+      renderPage();
+      expect(await screen.findAllByText(/my-app/)).not.toHaveLength(0);
+      await user.click(screen.getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(server.posts).toHaveLength(2));
+      expect(server.posts[1].headers.get("Idempotency-Key")).toBe(server.posts[0].headers.get("Idempotency-Key"));
+      expect(server.posts[1].body).toEqual(server.posts[0].body);
+      // Nothing new ran, so it says why.
+      expect(await screen.findByText("This message had already reached Loomux, so it wasn't sent again. Send it once more if you want it repeated.")).toBeInTheDocument();
+    });
+
+    it("sent again after the turn it started failed says so, and runs when sent once more", async () => {
+      const user = userEvent.setup();
+      const server = fakeServer({ messages: [], tasks: [], dispatches: [] });
+      server.respondWith(() => {
+        throw new TypeError("Failed to fetch");
+      });
+      renderPage();
+      await sendText(user, "check disk");
+      await failed();
+      server.respondWith(() => jsonResponse({ dispatch_id: "d1", conversation_id: "abc123", status: "failed", created_at: T0, finished_at: T0 }, 202));
+      await user.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByText("This message had already reached Loomux, but its turn didn't finish. Send it again to run it.")).toBeInTheDocument();
+      await sendText(user, "check disk");
+      await waitFor(() => expect(server.posts).toHaveLength(3));
+      const keys = server.posts.map((p) => p.headers.get("Idempotency-Key"));
+      expect(keys[1]).toBe(keys[0]);
+      expect(keys[2]).not.toBe(keys[0]);
+    });
+
     it("sent again reuses its idempotency key; a different message gets a new one", async () => {
       const user = userEvent.setup();
       const server = fakeServer({ messages: [], tasks: [], dispatches: [] });
@@ -474,6 +543,43 @@ describe("ConversationPage async dispatch (LOOM-81)", () => {
       await waitFor(() => expect(server.posts).toHaveLength(1));
       expect(server.posts[0].body.message).toBe("next step");
       expect(server.posts[0].body).not.toHaveProperty("confirmation_id");
+    });
+
+    it("survives a reload as a draft", async () => {
+      const user = userEvent.setup();
+      fakeServer(running());
+      const first = renderPage();
+      await screen.findByRole("region", { name: /turn in progress/i });
+      await user.type(screen.getByPlaceholderText(/message the agent fleet/i), "next step");
+      await user.click(screen.getByRole("button", { name: "Send when done" }));
+      expect(screen.getByPlaceholderText(/message the agent fleet/i)).toHaveValue("");
+      first.unmount();
+      renderPage();
+      expect(await screen.findByPlaceholderText(/message the agent fleet/i)).toHaveValue("next step");
+    });
+
+    it("comes back in front of what was typed since, when it can't be sent or is taken back", async () => {
+      const user = userEvent.setup();
+      const conv = running();
+      const server = fakeServer(conv);
+      server.respondWith(() => {
+        throw new TypeError("Failed to fetch");
+      });
+      renderPage();
+      await screen.findByRole("region", { name: /turn in progress/i });
+      const composer = () => screen.getByPlaceholderText(/message the agent fleet/i);
+      await user.type(composer(), "first");
+      await user.click(screen.getByRole("button", { name: "Send when done" }));
+      await user.type(composer(), "second");
+      await user.click(screen.getByRole("button", { name: "Keep it as a draft" }));
+      expect(composer()).toHaveValue("first\nsecond");
+
+      await user.click(screen.getByRole("button", { name: "Send when done" }));
+      await user.type(composer(), "third");
+      conv.dispatches = [{ dispatch_id: "d1", conversation_id: "abc123", status: "succeeded", created_at: T0 }];
+      act(() => stream.push({ dispatch_id: "d1", status: "succeeded", updated_at: T0 } satisfies DispatchUpdateEvent));
+      await waitFor(() => expect(server.posts).toHaveLength(1));
+      await waitFor(() => expect(composer()).toHaveValue("first\nsecond\nthird"));
     });
 
     it("isn't sent when the turn ended at an agent's prompt: an \"ok\" must not approve it", async () => {

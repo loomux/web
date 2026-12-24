@@ -37,6 +37,61 @@ describe("AuthProvider", () => {
     expect(localStorage.getItem("loomux.token")).toBeNull();
   });
 
+  it("clears saved drafts on log out, but keeps them when the session runs out", async () => {
+    localStorage.setItem("loomux.token", "tok-1");
+    sessionStorage.setItem("loomux.draft.c1", "half a thought");
+    vi.spyOn(api, "logout").mockResolvedValue(undefined);
+    const { result } = renderHook(useBoth, { wrapper });
+    act(() => result.current.auth.handleUnauthorized("tok-1"));
+    expect(sessionStorage.getItem("loomux.draft.c1")).toBe("half a thought");
+    act(() => result.current.auth.logout());
+    expect(sessionStorage.getItem("loomux.draft.c1")).toBeNull();
+  });
+
+  it("clears this tab's drafts when another tab logs out, not when its session ran out", () => {
+    localStorage.setItem("loomux.token", "tok-1");
+    sessionStorage.setItem("loomux.draft.c1", "half a thought");
+    renderHook(useBoth, { wrapper });
+    act(() => storageEvent(null));
+    expect(sessionStorage.getItem("loomux.draft.c1")).toBe("half a thought");
+    localStorage.setItem("loomux.loggedOutAt", "1");
+    act(() => void window.dispatchEvent(new StorageEvent("storage", { key: "loomux.loggedOutAt", newValue: "1" })));
+    expect(sessionStorage.getItem("loomux.draft.c1")).toBeNull();
+  });
+
+  // A phone that dropped this tab never told it about the log out elsewhere.
+  it("clears the drafts of a tab that comes back after a log out in another", () => {
+    localStorage.setItem("loomux.token", "tok-2");
+    localStorage.setItem("loomux.loggedOutAt", "1700000000000");
+    sessionStorage.setItem("loomux.draft.c1", "from before");
+    const first = renderHook(useBoth, { wrapper });
+    expect(sessionStorage.getItem("loomux.draft.c1")).toBeNull();
+    // Only once: what's written since stays over the next reload.
+    sessionStorage.setItem("loomux.draft.c1", "since then");
+    first.unmount();
+    renderHook(useBoth, { wrapper });
+    expect(sessionStorage.getItem("loomux.draft.c1")).toBe("since then");
+  });
+
+  it("keeps what's written after logging out and in again in the same tab", async () => {
+    localStorage.setItem("loomux.token", "tok-1");
+    vi.spyOn(api, "logout").mockResolvedValue(undefined);
+    const { result, unmount } = renderHook(useBoth, { wrapper });
+    act(() => result.current.auth.logout());
+    sessionStorage.setItem("loomux.draft.c1", "since then");
+    unmount();
+    renderHook(useBoth, { wrapper });
+    expect(sessionStorage.getItem("loomux.draft.c1")).toBe("since then");
+  });
+
+  it("tells other tabs about a log out", () => {
+    localStorage.setItem("loomux.token", "tok-1");
+    vi.spyOn(api, "logout").mockResolvedValue(undefined);
+    const { result } = renderHook(useBoth, { wrapper });
+    act(() => result.current.auth.logout());
+    expect(localStorage.getItem("loomux.loggedOutAt")).not.toBeNull();
+  });
+
   // A request sent with the old token comes back 401 after logging in
   // again: that mustn't log the new session out.
   it("leaves a newer token alone when an old request gets a 401", async () => {
