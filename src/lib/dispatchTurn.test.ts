@@ -57,6 +57,13 @@ describe("describeDispatchError", () => {
     }
   });
 
+  it("says where in the app to put a machine or a sign-in right", () => {
+    expect(describeDispatchError("target_unhealthy", undefined).hint).toMatch(/under Machines/);
+    const signIn = describeDispatchError("login_required", undefined).hint;
+    expect(signIn).toMatch(/under Machines/);
+    expect(signIn).toMatch(/Check agents and health/);
+  });
+
   // LOOM-319: the routing model failed or timed out, so this dispatch ran
   // no agent turn (an earlier turn's session may still exist): the text
   // says routing, not the generic "lost track of the turn".
