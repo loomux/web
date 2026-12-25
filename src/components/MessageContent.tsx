@@ -91,8 +91,9 @@ function CodeBlock({ children }: { children: React.ReactNode }) {
   }
   return (
     <div className="group relative my-2">
-      {/* Focusable, so the keyboard can scroll a long line (Safari doesn't do it by itself). */}
-      <pre ref={ref} tabIndex={0} role="region" aria-label="Code" className="overflow-x-auto rounded-control bg-pane px-3.5 py-3 pr-16 font-mono text-sm text-pane-ink">
+      {/* Focusable, so the keyboard can scroll a long line (Safari doesn't do it by itself).
+          A group, not a region: a region is a landmark, and a chat has dozens. */}
+      <pre ref={ref} tabIndex={0} role="group" aria-label="Code" className="overflow-x-auto rounded-control bg-pane px-3.5 py-3 pr-16 font-mono text-sm text-pane-ink">
         {children}
       </pre>
       <button

@@ -88,6 +88,6 @@ describe("MessageContent", () => {
     render(<MessageContent role="assistant" text={"- [x] water\n- [ ] weed\n\n```\nnpm run build\n```"} />);
     expect(screen.getByRole("checkbox", { name: "Done" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Not done" })).not.toBeChecked();
-    expect(screen.getByRole("region", { name: "Code" })).toHaveAttribute("tabindex", "0");
+    expect(screen.getByRole("group", { name: "Code" })).toHaveAttribute("tabindex", "0");
   });
 });
