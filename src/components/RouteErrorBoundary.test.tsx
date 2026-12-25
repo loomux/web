@@ -66,6 +66,16 @@ describe("RouteErrorBoundary", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  // A login proxy in front of Loomux (Authentik, Cloudflare Access) whose own
+  // session ran out refuses every request until the page itself is reloaded.
+  it("offers a reload while it waits", async () => {
+    vi.mocked(api.reachable).mockResolvedValue(false);
+    render(<RouteErrorBoundary><Thrower error={chunkError()} /></RouteErrorBoundary>);
+    expect(screen.getByRole("alert")).toHaveTextContent("Waiting for Loomux to load this page.");
+    await userEvent.click(screen.getByRole("button", { name: "Reload" }));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it("asks again by itself: a VPN coming up fires no online event", async () => {
     vi.useFakeTimers();
     try {

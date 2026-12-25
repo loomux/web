@@ -24,7 +24,9 @@ interface State {
 // stops a loop if the reload doesn't help, and then the button shows.
 // It first asks whether Loomux answers: with no connection, a VPN that's off
 // or Loomux down, a reload would leave the app for the browser's own error
-// page. Until it does, this says so and asks again.
+// page. Until it does, this says so and asks again. The button is for a
+// login proxy in front of Loomux whose session ran out: it refuses every
+// request, this one too, until the page itself is loaded again.
 const reloadMarker = "loomux.chunkReloadAt";
 const reloadWindowMs = 10_000;
 const retryMs = 5_000;
@@ -100,7 +102,13 @@ export class RouteErrorBoundary extends Component<Props, State> {
       return (
         <div role="alert" className="flex flex-col items-center gap-3 px-4 py-16 text-center">
           <p className="font-bold text-ink">Waiting for Loomux to load this page.</p>
-          <p className="text-ink-2">It opens by itself once Loomux can be reached.</p>
+          <p className="text-ink-2">It opens by itself once Loomux can be reached. If you sign in somewhere before Loomux, reload to sign in there again.</p>
+          <button
+            onClick={() => window.location.reload()}
+            className="min-h-11 rounded-control border border-line px-4 font-bold text-ink hover:bg-surface-2"
+          >
+            Reload
+          </button>
         </div>
       );
     }
