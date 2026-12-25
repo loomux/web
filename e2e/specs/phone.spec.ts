@@ -45,3 +45,35 @@ test("a long link wraps in the conversation, the Inbox and Today", async ({ page
     expect.soft(await tooWide(page), path).toEqual([]);
   }
 });
+
+test("an agent's sign-in, with its commands, fits the screen", async ({ page }) => {
+  // The stand-in claude is always signed in, so the sign-in is made up here.
+  const agent = {
+    agent_type: "claude-code",
+    available: true,
+    version: "2.1.99",
+    auth_status: "logged_out",
+    checked_at: new Date().toISOString(),
+    auth: { state: "logged_out" },
+  };
+  const session = {
+    tmux_session: "loomux-signin-claude-code",
+    started_at: new Date().toISOString(),
+    attach_command: "tmux -L loomux attach -t loomux-signin-claude-code",
+    capture_command: "tmux -L loomux capture-pane -p -J -S - -t loomux-signin-claude-code",
+    login_url: `https://claude.ai/oauth/authorize?code=true&client_id=made-up&state=${"x".repeat(60)}`,
+  };
+  await page.route("**/api/v1/targets/*/probe", async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), agents: [agent] } });
+  });
+  await page.route("**/api/v1/targets/*/agents/*/sign-in", (route) =>
+    route.fulfill({ json: { agent: { ...agent, auth: { ...agent.auth, sign_in: session } }, opened: true, reused: false } }),
+  );
+  await page.goto("/machines");
+  await page.getByRole("link", { name: "Settings and checks" }).first().click();
+  await page.getByRole("button", { name: "Check agents and health" }).click();
+  await page.getByRole("button", { name: /^Sign in claude/ }).click();
+  await expect(page.getByRole("group", { name: /Signing in/ })).toBeVisible();
+  expect(await tooWide(page)).toEqual([]);
+});
