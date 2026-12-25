@@ -27,6 +27,22 @@ describe("attachCommand", () => {
     expect(attachCommand(info({ ssh_port }))).toBe("ssh -t admin@10.0.0.5 tmux -L loomux attach -t loomux-t");
   });
 
+  // A machine a plugin made lets in only Loomux's own key, so ssh can't get
+  // in: the server lists the plugin's way first, then the ssh form.
+  it.each([
+    ["docker", "docker exec -it lx-k7f3q2 tmux -L loomux attach -t loomux-t"],
+    ["kubectl", "kubectl -n loomux-agents exec -it lx-abc123 -- tmux -L loomux attach -t loomux-t"],
+  ])("uses the plugin's own command (%s) on a machine it made", (via, command) => {
+    const ssh = { via: "ssh", command: "ssh -t admin@10.0.0.5 'tmux -L loomux attach -t loomux-t'" };
+    expect(attachCommand(info({}, { attach_commands: [{ via, command }, ssh] }))).toBe(command);
+  });
+
+  it("keeps ssh when that's the only way the server lists, or it lists none", () => {
+    const ssh = "ssh -t admin@10.0.0.5 tmux -L loomux attach -t loomux-t";
+    expect(attachCommand(info({}, { attach_commands: [{ via: "ssh", command: "ssh admin@10.0.0.5 -t x" }] }))).toBe(ssh);
+    expect(attachCommand(info({}, { attach_commands: [] }))).toBe(ssh);
+  });
+
   it("quotes a user or host the shell would read otherwise", () => {
     const cmd = attachCommand(info({ user: "a b", host: "h;rm -rf ~" }));
     expect(cmd).toBe("ssh -t 'a b@h;rm -rf ~' tmux -L loomux attach -t loomux-t");

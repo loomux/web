@@ -891,6 +891,9 @@ export interface AttachInfoResponse {
   // bare `tmux attach` doesn't find them. Absent from older servers.
   tmux_socket?: string;
   attach_command?: string;
+  // The ways in from elsewhere (server LOOM-178): a plugin's (docker,
+  // kubectl) first, for a machine it made, then ssh for a remote target.
+  attach_commands?: AttachCommandOption[];
   target: AttachTargetInfo;
   // The task's active drive hold (LOOM-267); absent from older servers.
   hold?: TaskHold | null;

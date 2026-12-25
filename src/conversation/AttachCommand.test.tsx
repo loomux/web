@@ -85,6 +85,29 @@ describe("AttachCommand", () => {
     expect(await screen.findByText("ssh -t -p 2222 admin@10.0.0.5 tmux -L loomux attach -t session-1")).toBeInTheDocument();
   });
 
+  it("shows the plugin's command, not ssh, on a machine a plugin made", async () => {
+    localStorage.setItem("loomux.token", "tok-1");
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) !== "/api/v1/tasks/task-1/attach-info") throw new Error(`unexpected fetch: ${String(input)}`);
+      return jsonResponse({
+        task_id: "task-1",
+        tmux_session: "session-1",
+        attach_command: "tmux -L loomux attach -t session-1",
+        attach_commands: [
+          { via: "docker", command: "docker exec -it lx-k7f3q2 tmux -L loomux attach -t session-1" },
+          { via: "ssh", command: "ssh agent@172.17.0.2 -t 'tmux -L loomux attach -t session-1'" },
+        ],
+        target: { id: "tgt-1", name: "garden", kind: "remote", host: "172.17.0.2", user: "agent", ssh_port: 0 },
+      });
+    });
+    const user = userEvent.setup();
+    renderComponent();
+    await user.click(screen.getByRole("button", { name: /show attach command/i }));
+    expect(await screen.findByText("docker exec -it lx-k7f3q2 tmux -L loomux attach -t session-1")).toBeInTheDocument();
+    expect(screen.queryByText(/^ssh/)).not.toBeInTheDocument();
+    expect(screen.getByText("Run it where docker can reach this machine.")).toBeInTheDocument();
+  });
+
   it("says when it couldn't load the command, beside the button rather than inside it", async () => {
     localStorage.setItem("loomux.token", "tok-1");
     globalThis.fetch = vi.fn(async () => jsonResponse({ error: "no such task" }, 404));
