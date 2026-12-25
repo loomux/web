@@ -98,3 +98,10 @@ test("an agent's sign-in, with its commands, fits the screen", async ({ page }) 
   await expect(page.getByRole("group", { name: /Signing in/ })).toBeVisible();
   expect(await tooWide(page)).toEqual([]);
 });
+
+test("the register form fits with the text size doubled", async ({ page }) => {
+  await page.goto("/machines/new");
+  await page.addStyleTag({ content: "html { font-size: 200% }" });
+  await expect(page.getByRole("button", { name: "Register machine" })).toBeVisible();
+  expect(await tooWide(page)).toEqual([]);
+});

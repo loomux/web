@@ -75,7 +75,7 @@ export function MachineNewPage() {
             {error}
           </p>
         )}
-        <div className="flex gap-3 pb-8">
+        <div className="flex flex-wrap gap-3 pb-8">
           <Button
             type="submit"
             variant="primary"
