@@ -56,10 +56,11 @@ export function useWorkspaceNameById(referenced: (string | undefined)[]) {
 }
 
 // The answer got lost, or a proxy spoke for Loomux: the message may have
-// started its work all the same. Without any connection it can't have.
-function maybeArrived(err: unknown): boolean {
+// started its work all the same. Only a device that was offline before it
+// sent can be sure that it hasn't.
+function maybeArrived(err: unknown, wasOnline: boolean): boolean {
   if (err instanceof ApiError) return !err.fromLoomux;
-  return err instanceof TypeError && navigator.onLine;
+  return err instanceof TypeError && wasOnline;
 }
 
 export function useConversation(conversationId: string | null) {
@@ -191,6 +192,7 @@ export function useConversation(conversationId: string | null) {
     // One from before a reload, or a look at another screen.
     unsent.current ??= readUnansweredSend(conversationId);
     const era = draftEra();
+    const wasOnline = navigator.onLine;
     setError(null);
     setPendingUser(text);
     setSending(true);
@@ -253,8 +255,8 @@ export function useConversation(conversationId: string | null) {
         onRejected?.(text);
         if (err instanceof ApiError && err.status === 503) {
           setError("Loomux is restarting. Your message wasn't sent; try again in a moment.");
-        } else if (maybeArrived(err)) {
-          setError(`${(err as Error).message}, so your message may not have arrived. Try again: sent unchanged, it can't run twice.`);
+        } else if (maybeArrived(err, wasOnline)) {
+          setError(`${(err as Error).message}, so your message may not have arrived. Send it again as it was; with anything added or changed, it could run twice.`);
         } else {
           setError(`Your message wasn't sent: ${err instanceof Error ? err.message : "dispatch failed"}. Try again.`);
         }

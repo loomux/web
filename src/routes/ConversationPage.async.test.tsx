@@ -345,7 +345,7 @@ describe("ConversationPage async dispatch (LOOM-81)", () => {
 
       await sendText(user, "check disk");
       // It may have started its work: the reader should look before changing it.
-      expect(await screen.findByText("Loomux can't be reached, so your message may not have arrived. Try again: sent unchanged, it can't run twice.")).toBeInTheDocument();
+      expect(await screen.findByText("Loomux can't be reached, so your message may not have arrived. Send it again as it was; with anything added or changed, it could run twice.")).toBeInTheDocument();
       expect(screen.getByPlaceholderText(/message the agent fleet/i)).toHaveValue("check disk");
       expect(within(screen.getByRole("log", { name: "Messages" })).queryByText("check disk")).not.toBeInTheDocument();
     });
@@ -360,6 +360,22 @@ describe("ConversationPage async dispatch (LOOM-81)", () => {
       renderPage();
       await sendText(user, "check disk");
       expect(await screen.findByText("Your message wasn't sent: Loomux can't be reached. Try again.")).toBeInTheDocument();
+      vi.restoreAllMocks();
+    });
+
+    // The phone lost its network after the message left: it may have arrived.
+    it("doesn't say wasn't sent when the connection went while sending", async () => {
+      const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+      const user = userEvent.setup();
+      const server = fakeServer({ messages: [], tasks: [], dispatches: [] });
+      server.respondWith(() => {
+        onLine.mockReturnValue(false);
+        throw new TypeError("Failed to fetch");
+      });
+      renderPage();
+      await sendText(user, "check disk");
+      expect(await screen.findByText(/may not have arrived/)).toBeInTheDocument();
+      expect(screen.queryByText(/wasn't sent/)).not.toBeInTheDocument();
       vi.restoreAllMocks();
     });
 
