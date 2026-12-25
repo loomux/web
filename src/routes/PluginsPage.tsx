@@ -24,7 +24,7 @@ const LABEL = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const SHAPE = { good: "check", mari: "diamond", bad: "cross", muted: "square" } as const;
 
 function message(err: unknown, what: string): string {
-  if (err instanceof ApiError && err.status === 503) return "This server has no LOOMUX_MASTER_KEY, so it can't keep plugin settings.";
+  if (err instanceof ApiError && err.status === 503 && err.fromLoomux) return "This server has no LOOMUX_MASTER_KEY, so it can't keep plugin settings.";
   return err instanceof Error ? `${what}: ${err.message}` : `${what} failed.`;
 }
 

@@ -18,6 +18,9 @@ export class ApiError extends Error {
   // "conversation_busy", "not_found", "rate_limited",
   // "idempotency_conflict". Absent from pre-1.0 servers.
   code?: string;
+  // False when the answer had no {error} of Loomux's: a proxy in front of
+  // it spoke, so the status says nothing about this server's setup.
+  fromLoomux = true;
 
   constructor(status: number, message: string, dispatchId?: string, code?: string) {
     super(message);
@@ -50,7 +53,14 @@ async function send(path: string, token: string | null, init?: RequestInit): Pro
   const headers = new Headers(init?.headers);
   headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  return fetch(`${API_BASE}${path}`, { ...init, headers });
+  try {
+    return await fetch(`${API_BASE}${path}`, { ...init, headers });
+  } catch (err) {
+    // fetch's own words for no connection ("Failed to fetch", "Load failed")
+    // say nothing to a person; a cancelled request isn't a TypeError.
+    if (err instanceof TypeError) throw new TypeError("Loomux can't be reached", { cause: err });
+    throw err;
+  }
 }
 
 async function request<T>(
@@ -80,20 +90,29 @@ async function pluginRequest(path: string, token: string | null, init?: RequestI
 }
 
 // The ApiError a failed response stands for: its {error} message, or the
-// status text when the body isn't one.
+// status when the body isn't one.
 async function apiError(res: Response): Promise<ApiError> {
-  let message = res.statusText;
+  // Without an {error}, a 502, 503 or 504 is a proxy speaking for a Loomux
+  // that's down. HTTP/2 has no status text.
+  let message =
+    res.status >= 502 && res.status <= 504 ? `Loomux isn't answering (HTTP ${res.status})` : res.statusText || `HTTP ${res.status}`;
   let dispatchId: string | undefined;
   let code: string | undefined;
+  let fromLoomux = false;
   try {
     const body = (await res.json()) as ErrorResponse;
-    if (body.error) message = body.error;
+    if (body.error) {
+      message = body.error;
+      fromLoomux = true;
+    }
     dispatchId = body.dispatch_id;
     if (typeof body.code === "string" && body.code) code = body.code;
   } catch {
-    // body wasn't JSON (or was empty) — fall back to statusText
+    // body wasn't JSON (or was empty) — keep the message above
   }
-  return new ApiError(res.status, message, dispatchId, code);
+  const err = new ApiError(res.status, message, dispatchId, code);
+  err.fromLoomux = fromLoomux;
+  return err;
 }
 
 export interface WorkspaceSummary {
@@ -1224,6 +1243,12 @@ export const api = {
   getDeepHealth: (token: string) => request<DeepHealth>("/health/deep", token),
 
   getVersion: () => request<VersionResponse>("/version", null),
+  // Whether Loomux answers right now, asked afresh.
+  reachable: () =>
+    send("/version", null, { cache: "no-store", signal: AbortSignal.timeout(5000) }).then(
+      (res) => res.ok,
+      () => false,
+    ),
 
   // LOOM-118. 404 from a server older than it.
   getWebVersion: (token: string) => request<WebVersionResponse>("/web/version", token),

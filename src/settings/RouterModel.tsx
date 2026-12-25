@@ -25,7 +25,7 @@ const SOURCE_LABEL: Record<RouterTier["source"], string> = {
 };
 
 function message(err: unknown) {
-  if (err instanceof ApiError && err.status === 503) return "This server has no LOOMUX_MASTER_KEY, so it can't store keys.";
+  if (err instanceof ApiError && err.status === 503 && err.fromLoomux) return "This server has no LOOMUX_MASTER_KEY, so it can't store keys.";
   return err instanceof Error ? err.message : "Something went wrong.";
 }
 

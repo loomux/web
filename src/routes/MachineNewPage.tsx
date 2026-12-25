@@ -40,7 +40,7 @@ export function MachineNewPage() {
     },
     onError: (err) =>
       setError(
-        err instanceof ApiError && (err.status === 503 || err.status === 501) && values.ssh_access === "managed"
+        err instanceof ApiError && err.fromLoomux && (err.status === 503 || err.status === 501) && values.ssh_access === "managed"
           ? `This server can't keep a key for the machine (${err.message}). Choose "The server's SSH config" instead.`
           : err instanceof Error
             ? err.message
