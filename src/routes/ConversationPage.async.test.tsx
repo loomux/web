@@ -379,6 +379,34 @@ describe("ConversationPage async dispatch (LOOM-81)", () => {
       vi.restoreAllMocks();
     });
 
+    // The second try never left, but the first one may have arrived.
+    it("keeps saying so when the same message is tried again offline", async () => {
+      const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+      const user = userEvent.setup();
+      const server = fakeServer({ messages: [], tasks: [], dispatches: [] });
+      server.respondWith(() => {
+        onLine.mockReturnValue(false);
+        throw new TypeError("Failed to fetch");
+      });
+      renderPage();
+      await sendText(user, "check disk");
+      await screen.findByText(/may not have arrived/);
+      await user.click(screen.getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(server.posts).toHaveLength(2));
+      expect(await screen.findByText(/may not have arrived/)).toBeInTheDocument();
+      expect(screen.queryByText(/wasn't sent/)).not.toBeInTheDocument();
+      vi.restoreAllMocks();
+    });
+
+    it("doesn't take a proxy's 503 for Loomux's own", async () => {
+      const user = userEvent.setup();
+      const server = fakeServer({ messages: [], tasks: [], dispatches: [] });
+      server.respondWith(() => new Response("<html>no backend</html>", { status: 503 }));
+      renderPage();
+      await sendText(user, "check disk");
+      expect(await screen.findByText(/may not have arrived/)).toBeInTheDocument();
+    });
+
     // The answer may have been lost, not the message: the same text sent
     // again after a reload must not start a second turn.
     it("sent again after a reload still reuses its idempotency key", async () => {

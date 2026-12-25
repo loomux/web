@@ -56,11 +56,11 @@ export function useWorkspaceNameById(referenced: (string | undefined)[]) {
 }
 
 // The answer got lost, or a proxy spoke for Loomux: the message may have
-// started its work all the same. Only a device that was offline before it
-// sent can be sure that it hasn't.
-function maybeArrived(err: unknown, wasOnline: boolean): boolean {
+// started its work all the same. Only a device that was offline before its
+// first try can be sure that it hasn't: `left` is false.
+function maybeArrived(err: unknown, left: boolean): boolean {
   if (err instanceof ApiError) return !err.fromLoomux;
-  return err instanceof TypeError && wasOnline;
+  return err instanceof TypeError && left;
 }
 
 export function useConversation(conversationId: string | null) {
@@ -253,9 +253,9 @@ export function useConversation(conversationId: string | null) {
         unsent.current = kept;
         if (era === draftEra()) writeUnansweredSend(conversationId, kept);
         onRejected?.(text);
-        if (err instanceof ApiError && err.status === 503) {
+        if (err instanceof ApiError && err.status === 503 && err.fromLoomux) {
           setError("Loomux is restarting. Your message wasn't sent; try again in a moment.");
-        } else if (maybeArrived(err, wasOnline)) {
+        } else if (maybeArrived(err, wasOnline || again)) {
           setError(`${(err as Error).message}, so your message may not have arrived. Send it again as it was; with anything added or changed, it could run twice.`);
         } else {
           setError(`Your message wasn't sent: ${err instanceof Error ? err.message : "dispatch failed"}. Try again.`);
