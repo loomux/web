@@ -278,7 +278,8 @@ export function ConversationPage() {
   }
 
   return (
-    <div className="flex h-[calc(100svh-var(--shell-bottom,0px))] min-w-0">
+    // Fills what the shell's banners (offline, version) and bottom bar leave.
+    <div className="absolute inset-0 flex min-w-0">
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-start gap-3 border-b border-line bg-surface px-4 py-3 md:px-6">
           <div className="min-w-0 flex-1">
@@ -310,7 +311,9 @@ export function ConversationPage() {
             const el = e.currentTarget;
             stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
           }}
-          className="flex-1 overflow-y-auto"
+          // relative: keeps the visually hidden labels inside this list; without
+          // it they lengthen the page, which then scrolls under the composer.
+          className="relative flex-1 overflow-y-auto"
         >
           <div role="log" aria-label="Messages" className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-5 md:px-6">
             {loading && <p className="text-ink-3">Loading the conversation…</p>}

@@ -136,7 +136,7 @@ export function AppShell() {
           </div>
         )}
         <VersionBanner />
-        <main id="main" ref={mainRef} tabIndex={-1} className="min-w-0 flex-1">
+        <main id="main" ref={mainRef} tabIndex={-1} className="relative min-w-0 flex-1">
           <Outlet />
         </main>
       </div>

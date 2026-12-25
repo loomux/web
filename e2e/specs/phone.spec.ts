@@ -46,6 +46,27 @@ test("a long link wraps in the conversation, the Inbox and Today", async ({ page
   }
 });
 
+test("a long conversation scrolls inside its own list, never the page under it", async ({ page }) => {
+  await newConversation(page);
+  for (const n of ["one", "two", "three"]) {
+    await send(page, `answer: ${n} ${"The gardener waters the beans. ".repeat(14)}`);
+    await expect(page.getByText(`e2e answer: ${n}`)).toBeVisible();
+    await turnDone(page);
+  }
+  expect(await scrollsBy(page)).toBe(0);
+});
+
+test("the composer stays above the bottom bar while the phone is offline", async ({ page, context }) => {
+  await newConversation(page);
+  await context.setOffline(true);
+  await expect(page.getByText(/You're offline/)).toBeVisible();
+  const composer = (await page.getByPlaceholder("Message the agent fleet…").boundingBox())!;
+  const bar = (await page.getByRole("navigation", { name: "Main" }).boundingBox())!;
+  expect(composer.y + composer.height).toBeLessThanOrEqual(bar.y);
+  expect(await scrollsBy(page)).toBe(0);
+  await context.setOffline(false);
+});
+
 test("an agent's sign-in, with its commands, fits the screen", async ({ page }) => {
   // The stand-in claude is always signed in, so the sign-in is made up here.
   const agent = {
