@@ -29,7 +29,7 @@ function kestrel(over: Partial<Target> = {}): Target {
     require_confirmation: true,
     allowed_agent_types: ["claude-code"],
     pinned_host_keys: [],
-    health: { status: "ok", reachable: true, latency_ms: 41, tmux_version: "3.5a", disk_free_bytes: 212e9, last_probed_at: new Date().toISOString() },
+    health: { status: "ok", reachable: true, latency_ms: 41, tmux_version: "tmux 3.5a", disk_free_bytes: 212e9, last_probed_at: new Date().toISOString() },
     created_at: "2026-10-01T00:00:00Z",
     updated_at: "2026-10-01T00:00:00Z",
     ...over,
@@ -110,6 +110,7 @@ describe("Machines", () => {
     expect(card).toHaveTextContent("ci@kestrel.corp.example:2222");
     expect(card).toHaveTextContent("Reachable");
     expect(card).toHaveTextContent("tmux 3.5a");
+    expect(card).not.toHaveTextContent("tmux tmux");
     expect(card).toHaveTextContent("Work machine, no shell commands, only claude-code, asks before new work.");
     expect(card).toHaveTextContent("The router models see: Nothing");
     expect(card).toHaveTextContent("Host key not pinned");
