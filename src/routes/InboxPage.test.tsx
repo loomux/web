@@ -124,6 +124,8 @@ describe("InboxPage", () => {
     globalThis.fetch = vi.fn(async () => jsonResponse({ error: "boom" }, 500)) as typeof fetch;
     renderInbox();
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load your conversations");
+    expect(screen.queryByText("Nothing needs you right now.")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Needs you" })).toBeInTheDocument();
     const activity = screen.getByRole("complementary", { name: "Activity" });
     expect(activity).not.toHaveTextContent("Nothing is running.");
     expect(activity).not.toHaveTextContent("Nothing finished in the last day.");

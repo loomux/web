@@ -157,7 +157,7 @@ export function InboxPage() {
 
   const count = needsYou.count;
   const summary =
-    needsYou.isLoading ? "Checking what needs you…" : count === 0 ? "Nothing needs you right now." : count === 1 ? "1 thing needs you." : `${count} things need you.`;
+    needsYou.isLoading ? "Checking what needs you…" : needsYou.error ? "Couldn't check what needs you." : count === 0 ? "Nothing needs you right now." : count === 1 ? "1 thing needs you." : `${count} things need you.`;
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-5 md:px-8 md:py-8">
@@ -183,7 +183,7 @@ export function InboxPage() {
       <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <section aria-labelledby="needs-you" className="flex min-w-0 flex-col gap-4">
           <h2 id="needs-you" className="flex items-center gap-2 text-lg font-extrabold text-ink">
-            Needs you <span className="font-bold text-ink-3 tabular-nums">{count}</span>
+            Needs you {!needsYou.error && <span className="font-bold text-ink-3 tabular-nums">{count}</span>}
           </h2>
 
           {needsYou.error ? (
