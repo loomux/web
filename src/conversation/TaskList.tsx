@@ -25,7 +25,7 @@ function TaskRow({ task, workspace, refresh, live }: { task: ConversationTask; w
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-2">
         <StatusMark status={conversationStatus(task.status)} className="font-normal" />
-        {workspace && <span>in {workspace}</span>}
+        {workspace && <span className="min-w-0">in {workspace}</span>}
       </div>
       {hold && (
         <p className="text-sm text-mari-ink">
