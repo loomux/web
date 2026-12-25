@@ -225,7 +225,7 @@ describe("Machines", () => {
     renderAt("/machines/new");
     await userEvent.type(screen.getByLabelText("Name"), "atlas");
     await userEvent.click(screen.getByRole("button", { name: "Register machine" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("host and user are required for a remote target");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Fill in the host and the user.");
     expect(calls.some((c) => c.method === "POST")).toBe(false);
   });
 

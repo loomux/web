@@ -213,7 +213,7 @@ function validIP(host: string): boolean {
 
 // opts.managed: an edit of a managed machine, whose request doesn't say so.
 export function validateTargetRequest(req: TargetRequest, opts: { managed?: boolean } = {}): string | null {
-  if (req.name.trim() === "") return "name is required";
+  if (req.name.trim() === "") return "Give the machine a name.";
 
   if (req.kind === "local") {
     if (req.host !== "" || req.user !== "") {
@@ -221,7 +221,7 @@ export function validateTargetRequest(req: TargetRequest, opts: { managed?: bool
     }
   } else if (req.kind === "remote") {
     if (req.host === "" || req.user === "") {
-      return "host and user are required for a remote target";
+      return "Fill in the host and the user.";
     }
   } else {
     return 'kind must be "local" or "remote"';

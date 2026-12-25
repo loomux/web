@@ -33,5 +33,5 @@ test("registering checks the form before it sends", async ({ page }) => {
   await page.goto("/machines/new");
   await page.getByLabel("Name").fill("nowhere");
   await page.getByRole("button", { name: "Register machine" }).click();
-  await expect(page.getByRole("alert")).toHaveText("host and user are required for a remote target");
+  await expect(page.getByRole("alert")).toHaveText("Fill in the host and the user.");
 });
