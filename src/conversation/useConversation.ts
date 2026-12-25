@@ -55,6 +55,13 @@ export function useWorkspaceNameById(referenced: (string | undefined)[]) {
   return map;
 }
 
+// The answer got lost, or a proxy spoke for Loomux: the message may have
+// started its work all the same. Without any connection it can't have.
+function maybeArrived(err: unknown): boolean {
+  if (err instanceof ApiError) return !err.fromLoomux;
+  return err instanceof TypeError && navigator.onLine;
+}
+
 export function useConversation(conversationId: string | null) {
   const apiClient = useApiClient();
 
@@ -246,6 +253,8 @@ export function useConversation(conversationId: string | null) {
         onRejected?.(text);
         if (err instanceof ApiError && err.status === 503) {
           setError("Loomux is restarting. Your message wasn't sent; try again in a moment.");
+        } else if (maybeArrived(err)) {
+          setError(`${(err as Error).message}, so your message may not have arrived. Try again: sent unchanged, it can't run twice.`);
         } else {
           setError(`Your message wasn't sent: ${err instanceof Error ? err.message : "dispatch failed"}. Try again.`);
         }

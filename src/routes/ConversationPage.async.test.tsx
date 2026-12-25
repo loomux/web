@@ -321,7 +321,7 @@ describe("ConversationPage async dispatch (LOOM-81)", () => {
       await user.type(box, text);
       await user.click(screen.getByRole("button", { name: /send/i }));
     };
-    const failed = () => screen.findByText(/wasn't sent/i);
+    const failed = () => screen.findByText(/wasn't sent|may not have arrived/i);
 
     it("on a 5xx gives the draft back and leaves no stuck message", async () => {
       const user = userEvent.setup();
@@ -344,9 +344,23 @@ describe("ConversationPage async dispatch (LOOM-81)", () => {
       renderPage();
 
       await sendText(user, "check disk");
-      expect(await failed()).toBeInTheDocument();
+      // It may have started its work: the reader should look before changing it.
+      expect(await screen.findByText("Loomux can't be reached, so your message may not have arrived. Try again: sent unchanged, it can't run twice.")).toBeInTheDocument();
       expect(screen.getByPlaceholderText(/message the agent fleet/i)).toHaveValue("check disk");
       expect(within(screen.getByRole("log", { name: "Messages" })).queryByText("check disk")).not.toBeInTheDocument();
+    });
+
+    it("without a connection at all it says the message wasn't sent", async () => {
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      const user = userEvent.setup();
+      const server = fakeServer({ messages: [], tasks: [], dispatches: [] });
+      server.respondWith(() => {
+        throw new TypeError("Failed to fetch");
+      });
+      renderPage();
+      await sendText(user, "check disk");
+      expect(await screen.findByText("Your message wasn't sent: Loomux can't be reached. Try again.")).toBeInTheDocument();
+      vi.restoreAllMocks();
     });
 
     // The answer may have been lost, not the message: the same text sent
