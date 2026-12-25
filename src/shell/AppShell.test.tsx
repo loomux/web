@@ -3,12 +3,18 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { api } from "../lib/api";
 import { AuthProvider } from "../lib/auth";
 import { AppShell } from "./AppShell";
 import { KeepQueryRedirect } from "./KeepQueryRedirect";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status });
+}
+
+// A lazy page whose code isn't on the device and can't be fetched.
+function Unloaded(): never {
+  throw new TypeError("Failed to fetch dynamically imported module: https://x/assets/TodayPage-1.js");
 }
 
 function renderShell(initial = "/", queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
@@ -23,6 +29,7 @@ function renderShell(initial = "/", queryClient = new QueryClient({ defaultOptio
           { path: "/today", element: <p>today page</p> },
           { path: "/machines", element: <p>machines page</p> },
           { path: "/vault", element: <p>vault page</p> },
+          { path: "/unloaded", element: <Unloaded /> },
           { path: "/settings", element: <p>settings page</p> },
           { path: "/composer", element: <textarea aria-label="Composer" autoFocus /> },
           { path: "/targets", element: <KeepQueryRedirect to="/machines" /> },
@@ -154,6 +161,17 @@ describe("AppShell", () => {
       window.dispatchEvent(new Event("online"));
     });
     expect(screen.queryByText(/You're offline/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the navigation when a page can't be loaded offline, so there's a way back", async () => {
+    serve();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(api, "reachable").mockResolvedValue(false);
+    renderShell("/unloaded");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Waiting for Loomux to load this page.");
+    await userEvent.click(within(navs().bottomBar).getByRole("link", { name: /Inbox/ }));
+    expect(await screen.findByText("inbox page")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("moves focus to the new screen after navigating, not on first load", async () => {
