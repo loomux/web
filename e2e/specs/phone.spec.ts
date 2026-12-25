@@ -123,3 +123,17 @@ test("the daily screens fit with the text size doubled, and Today's cards stay r
     expect.soft(await tooWide(page), path).toEqual([]);
   }
 });
+
+test("Send can be reached with large text on a short screen", async ({ page }) => {
+  await newConversation(page);
+  await send(page, "answer: water the beans");
+  await turnDone(page);
+  await page.setViewportSize({ width: 390, height: 400 });
+  await page.addStyleTag({ content: "html { font-size: 200% }" });
+  await page.getByPlaceholder("Message the agent fleet…").fill("one\ntwo\nthree");
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  // The bottom bar lay over it, with nothing left to scroll.
+  const button = (await page.getByRole("button", { name: "Send", exact: true }).boundingBox())!;
+  const bar = (await page.getByRole("navigation", { name: "Main" }).boundingBox())!;
+  expect(button.y + button.height).toBeLessThanOrEqual(bar.y);
+});

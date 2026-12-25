@@ -278,160 +278,165 @@ export function ConversationPage() {
   }
 
   return (
-    // Fills what the shell's banners (offline, version) and bottom bar leave.
-    <div className="absolute inset-0 flex min-w-0">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-start gap-3 border-b border-line bg-surface px-4 py-3 md:px-6">
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-lg font-extrabold text-ink">{title}</h1>
-            <p className="flex flex-wrap items-center gap-x-3 text-sm text-ink-2">
-              {c.latestWorkspaceName && <span className="min-w-0">workspace: {c.latestWorkspaceName}</span>}
-              {c.history && (
-                <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden="true" className={`size-2 rounded-full ${c.connected ? "bg-good" : "bg-ink-3"}`} />
-                  {c.connected ? "Live" : c.streamRefused ? "Not live" : "Reconnecting…"}
-                </span>
-              )}
-            </p>
-          </div>
-          <Button size="sm" className="xl:hidden" onPress={() => setTasksOpen(true)}>
-            Tasks ({tasks.length})
-          </Button>
-        </header>
-        {c.holdGroups.map((g) =>
-          g.hold ? (
-            <HolderBanner key={g.taskId} hold={g.hold} watchers={g.watchers} onTakenBack={() => void c.refetchHistory()} />
-          ) : (
-            <WatchBanner key={g.taskId} watchers={g.watchers} />
-          ),
-        )}
-
-        <div
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-          }}
-          // relative: keeps the visually hidden labels inside this list; without
-          // it they lengthen the page, which then scrolls under the composer.
-          className="relative flex-1 overflow-y-auto"
-        >
-          <div role="log" aria-label="Messages" className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-5 md:px-6">
-            {loading && <p className="text-ink-3">Loading the conversation…</p>}
-            {loadFailed && (
-              <div role="alert" className="rounded-card border border-bad/40 bg-bad-soft p-4">
-                <p className="font-bold text-bad">Couldn't load this conversation.</p>
-                <p className="mt-1 text-sm text-ink-2">Check that Loomux is reachable, then try again.</p>
-                <Button size="sm" className="mt-3" onPress={() => void c.refetchHistory()}>
-                  Try again
-                </Button>
-              </div>
-            )}
-            {!loading && !loadFailed && c.messages.length === 0 && (
-              <div className="py-10 text-center">
-                <p className="text-lg font-bold text-ink">Start the conversation</p>
-                <p className="mt-1 text-ink-2">Say what you want done and, if it matters, on which machine.</p>
-              </div>
-            )}
-
-            {c.messages.map((m) => {
-              // A pending offer is a decision card, which goes inert by itself
-              // at expires_at; an answered one is a record of how it ended.
-              const conf = m.confirmation;
-              const open = conf?.status === "pending";
-              return (
-                <div
-                  key={m.key}
-                  id={m.role === "user" && m.dispatchId ? `turn-${m.dispatchId}` : undefined}
-                  className={`flex flex-col gap-3 ${
-                    m.role === "user" && m.dispatchId && m.dispatchId === turnParam ? "-mx-2 rounded-card bg-accent-soft/60 px-2 py-2" : ""
-                  }`}
-                >
-                  <Bubble m={m} />
-                  {m.role === "user" && m.dispatchId && <TurnSteps steps={stepsByTurn.get(m.dispatchId) ?? []} />}
-                  {conf && open && (
-                    <DecisionCard
-                      decision={{ key: `offer:${conf.id}`, kind: "offer", conversationId: conversationId!, since: conf.created_at, confirmation: conf }}
-                      workspaceName={workspaceName}
-                      answerWith={answerWith}
-                      disabled={c.busy}
-                      showSource={false}
-                    />
-                  )}
-                  {conf && !open && <ResolvedOffer c={conf} />}
-                  {m.failed && (
-                    <DecisionCard
-                      decision={{
-                        key: `failed:${m.failed.dispatch_id}`,
-                        kind: "failed",
-                        conversationId: conversationId!,
-                        since: m.failed.finished_at ?? m.failed.created_at,
-                        dispatch: m.failed,
-                        retryMessage: m.text,
-                      }}
-                      workspaceName={workspaceName}
-                      answerWith={answerWith}
-                      disabled={c.busy}
-                      showSource={false}
-                    />
-                  )}
-                </div>
-              );
-            })}
-
-            {c.inFlight && c.active && c.stage && (
-              <TurnCard active={c.active} stage={c.stage} onCancel={() => void c.cancelActive()} cancelling={c.cancelling} />
-            )}
-
-            {endDecision && (
-              <DecisionCard decision={endDecision} workspaceName={workspaceName} answerWith={answerWith} disabled={c.sending} showSource={false} />
-            )}
-
-            {c.error && (
-              <p role="alert" className="text-sm text-bad">
-                {c.error}
+    <>
+      {/* Room for the header and the composer at least: with large text on a
+          short screen the page scrolls, instead of Send lying under the bar. */}
+      <div aria-hidden="true" className="h-60" />
+      {/* Fills what the shell's banners (offline, version) and bottom bar leave. */}
+      <div className="absolute inset-0 flex min-w-0">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="flex items-start gap-3 border-b border-line bg-surface px-4 py-3 md:px-6">
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-lg font-extrabold text-ink">{title}</h1>
+              <p className="flex flex-wrap items-center gap-x-3 text-sm text-ink-2">
+                {c.latestWorkspaceName && <span className="min-w-0">workspace: {c.latestWorkspaceName}</span>}
+                {c.history && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span aria-hidden="true" className={`size-2 rounded-full ${c.connected ? "bg-good" : "bg-ink-3"}`} />
+                    {c.connected ? "Live" : c.streamRefused ? "Not live" : "Reconnecting…"}
+                  </span>
+                )}
               </p>
-            )}
-            <div ref={endRef} />
+            </div>
+            <Button size="sm" className="xl:hidden" onPress={() => setTasksOpen(true)}>
+              Tasks ({tasks.length})
+            </Button>
+          </header>
+          {c.holdGroups.map((g) =>
+            g.hold ? (
+              <HolderBanner key={g.taskId} hold={g.hold} watchers={g.watchers} onTakenBack={() => void c.refetchHistory()} />
+            ) : (
+              <WatchBanner key={g.taskId} watchers={g.watchers} />
+            ),
+          )}
+
+          <div
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+            }}
+            // relative: keeps the visually hidden labels inside this list; without
+            // it they lengthen the page, which then scrolls under the composer.
+            className="relative flex-1 overflow-y-auto"
+          >
+            <div role="log" aria-label="Messages" className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-5 md:px-6">
+              {loading && <p className="text-ink-3">Loading the conversation…</p>}
+              {loadFailed && (
+                <div role="alert" className="rounded-card border border-bad/40 bg-bad-soft p-4">
+                  <p className="font-bold text-bad">Couldn't load this conversation.</p>
+                  <p className="mt-1 text-sm text-ink-2">Check that Loomux is reachable, then try again.</p>
+                  <Button size="sm" className="mt-3" onPress={() => void c.refetchHistory()}>
+                    Try again
+                  </Button>
+                </div>
+              )}
+              {!loading && !loadFailed && c.messages.length === 0 && (
+                <div className="py-10 text-center">
+                  <p className="text-lg font-bold text-ink">Start the conversation</p>
+                  <p className="mt-1 text-ink-2">Say what you want done and, if it matters, on which machine.</p>
+                </div>
+              )}
+
+              {c.messages.map((m) => {
+                // A pending offer is a decision card, which goes inert by itself
+                // at expires_at; an answered one is a record of how it ended.
+                const conf = m.confirmation;
+                const open = conf?.status === "pending";
+                return (
+                  <div
+                    key={m.key}
+                    id={m.role === "user" && m.dispatchId ? `turn-${m.dispatchId}` : undefined}
+                    className={`flex flex-col gap-3 ${
+                      m.role === "user" && m.dispatchId && m.dispatchId === turnParam ? "-mx-2 rounded-card bg-accent-soft/60 px-2 py-2" : ""
+                    }`}
+                  >
+                    <Bubble m={m} />
+                    {m.role === "user" && m.dispatchId && <TurnSteps steps={stepsByTurn.get(m.dispatchId) ?? []} />}
+                    {conf && open && (
+                      <DecisionCard
+                        decision={{ key: `offer:${conf.id}`, kind: "offer", conversationId: conversationId!, since: conf.created_at, confirmation: conf }}
+                        workspaceName={workspaceName}
+                        answerWith={answerWith}
+                        disabled={c.busy}
+                        showSource={false}
+                      />
+                    )}
+                    {conf && !open && <ResolvedOffer c={conf} />}
+                    {m.failed && (
+                      <DecisionCard
+                        decision={{
+                          key: `failed:${m.failed.dispatch_id}`,
+                          kind: "failed",
+                          conversationId: conversationId!,
+                          since: m.failed.finished_at ?? m.failed.created_at,
+                          dispatch: m.failed,
+                          retryMessage: m.text,
+                        }}
+                        workspaceName={workspaceName}
+                        answerWith={answerWith}
+                        disabled={c.busy}
+                        showSource={false}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+
+              {c.inFlight && c.active && c.stage && (
+                <TurnCard active={c.active} stage={c.stage} onCancel={() => void c.cancelActive()} cancelling={c.cancelling} />
+              )}
+
+              {endDecision && (
+                <DecisionCard decision={endDecision} workspaceName={workspaceName} answerWith={answerWith} disabled={c.sending} showSource={false} />
+              )}
+
+              {c.error && (
+                <p role="alert" className="text-sm text-bad">
+                  {c.error}
+                </p>
+              )}
+              <div ref={endRef} />
+            </div>
           </div>
+
+          <Composer
+            draft={draft}
+            onDraftChange={setDraft}
+            sending={c.sending}
+            inFlight={c.inFlight}
+            queued={queued?.text ?? null}
+            held={held}
+            onSend={(text) => {
+              setHeld(false);
+              send(text);
+            }}
+            onQueue={(text) => {
+              if (!c.active) return;
+              setHeld(false);
+              setQueued({ text, after: c.active.dispatch_id });
+              setDraft("");
+            }}
+            onUnqueue={() => {
+              setDraft((d) => joinDrafts(queued?.text ?? "", d));
+              setQueued(null);
+            }}
+            autoFocusKey={`${conversationId}:${c.busy}`}
+          />
         </div>
 
-        <Composer
-          draft={draft}
-          onDraftChange={setDraft}
-          sending={c.sending}
-          inFlight={c.inFlight}
-          queued={queued?.text ?? null}
-          held={held}
-          onSend={(text) => {
-            setHeld(false);
-            send(text);
-          }}
-          onQueue={(text) => {
-            if (!c.active) return;
-            setHeld(false);
-            setQueued({ text, after: c.active.dispatch_id });
-            setDraft("");
-          }}
-          onUnqueue={() => {
-            setDraft((d) => joinDrafts(queued?.text ?? "", d));
-            setQueued(null);
-          }}
-          autoFocusKey={`${conversationId}:${c.busy}`}
-        />
-      </div>
-
-      <aside aria-label="Tasks in this conversation" className="hidden w-80 shrink-0 overflow-y-auto border-l border-line bg-surface px-4 py-4 xl:block">
-        <h2 className="mb-1 text-lg font-extrabold text-ink">Tasks</h2>
-        {conversationId && <OpenInTerminal conversationId={conversationId} />}
-        <TaskList tasks={tasks} workspaceName={(wid) => workspaceName(wid)} />
-      </aside>
-
-      <Sheet title="Tasks in this conversation" isOpen={tasksOpen} onOpenChange={setTasksOpen}>
-        <div className="max-h-[70svh] overflow-y-auto px-5 pb-2">
+        <aside aria-label="Tasks in this conversation" className="hidden w-80 shrink-0 overflow-y-auto border-l border-line bg-surface px-4 py-4 xl:block">
+          <h2 className="mb-1 text-lg font-extrabold text-ink">Tasks</h2>
           {conversationId && <OpenInTerminal conversationId={conversationId} />}
           <TaskList tasks={tasks} workspaceName={(wid) => workspaceName(wid)} />
-        </div>
-      </Sheet>
-    </div>
+        </aside>
+
+        <Sheet title="Tasks in this conversation" isOpen={tasksOpen} onOpenChange={setTasksOpen}>
+          <div className="max-h-[70svh] overflow-y-auto px-5 pb-2">
+            {conversationId && <OpenInTerminal conversationId={conversationId} />}
+            <TaskList tasks={tasks} workspaceName={(wid) => workspaceName(wid)} />
+          </div>
+        </Sheet>
+      </div>
+    </>
   );
 }
