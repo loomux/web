@@ -144,12 +144,12 @@ export function MachinesPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           {canCreate && (
-            <Button variant="primary" onPress={() => navigate("/machines/create")}>
+            <Button variant="primary" className="max-w-full !whitespace-normal" onPress={() => navigate("/machines/create")}>
               <Icon name="plus" />
               Create machine
             </Button>
           )}
-          <Button variant={canCreate ? "secondary" : "primary"} onPress={() => navigate("/machines/new")}>
+          <Button variant={canCreate ? "secondary" : "primary"} className="max-w-full !whitespace-normal" onPress={() => navigate("/machines/new")}>
             {!canCreate && <Icon name="plus" />}
             Register machine
           </Button>

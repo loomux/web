@@ -168,7 +168,7 @@ export function InboxPage() {
             {summary}
           </p>
         </div>
-        <Button variant="primary" onPress={() => navigate(`/conversations/${newId()}`, { state: { fresh: true } })}>
+        <Button variant="primary" className="max-w-full !whitespace-normal" onPress={() => navigate(`/conversations/${newId()}`, { state: { fresh: true } })}>
           <Icon name="plus" />
           New conversation
         </Button>

@@ -105,3 +105,21 @@ test("the register form fits with the text size doubled", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Register machine" })).toBeVisible();
   expect(await tooWide(page)).toEqual([]);
 });
+
+test("the daily screens fit with the text size doubled, and Today's cards stay readable", async ({ page }) => {
+  await newConversation(page);
+  await send(page, "answer: water the beans");
+  await turnDone(page);
+  for (const path of ["/", "/today", "/machines", "/vault"]) {
+    await page.goto(path);
+    await page.addStyleTag({ content: "html { font-size: 200% }" });
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    if (path === "/today") {
+      // Beside its time, a card had room for one letter a line.
+      const card = page.getByRole("listitem").getByRole("link").filter({ hasText: "water the beans", visible: true }).first();
+      await expect(card).toBeVisible();
+      expect.soft((await card.boundingBox())!.width, "a card on Today").toBeGreaterThan(150);
+    }
+    expect.soft(await tooWide(page), path).toEqual([]);
+  }
+});

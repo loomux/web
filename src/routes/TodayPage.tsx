@@ -153,7 +153,7 @@ function DayPage({ day }: { day: Date }) {
               : `${touched} conversation${touched === 1 ? "" : "s"} that day.`
             : ""}
         </p>
-        <Button variant="primary" onPress={() => navigate(`/conversations/${newId()}`, { state: { fresh: true } })}>
+        <Button variant="primary" className="max-w-full !whitespace-normal" onPress={() => navigate(`/conversations/${newId()}`, { state: { fresh: true } })}>
           <Icon name="plus" />
           New conversation
         </Button>
