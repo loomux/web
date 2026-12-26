@@ -96,30 +96,34 @@ export function DayTimeline({ weave }: { weave: Weave }) {
 
   if (rows.length === 0) return <p className="py-4 text-ink-2">Nothing ran on this day.</p>;
   return (
-    <ol className="relative flex flex-col gap-3 before:absolute before:top-2 before:bottom-2 before:left-[4.85rem] before:w-px before:bg-line">
-      {rows.map((r) => (
-        <li key={r.key} className="relative grid grid-cols-[4rem_1.25rem_minmax(0,1fr)] items-start gap-x-2">
-          <span className="pt-3 text-right text-xs whitespace-nowrap text-ink-3 tabular-nums">{clock(r.at)}</span>
-          <span className="z-10 mt-3.5 grid place-items-center rounded-full bg-ground py-0.5">
-            <StitchGlyph kind={r.kind} />
-          </span>
-          <Link
-            to={r.href}
-            className={`flex min-w-0 flex-col gap-1 rounded-card border px-3.5 py-2.5 ${
-              r.knot ? "border-mari bg-mari-soft" : "border-line bg-surface hover:bg-surface-2"
-            }`}
-          >
-            <span className="font-bold text-ink">{r.title}</span>
-            <span className={`text-sm ${r.knot ? "font-bold text-mari-ink" : "text-ink-2"}`}>{r.summary}</span>
-            {r.span && <span className="text-xs text-ink-3 tabular-nums">{r.span}</span>}
-            {r.lane && r.lane.machine && (
-              <span className="text-xs text-ink-3">
-                {r.lane.label} on {r.lane.machine}
-              </span>
-            )}
-          </Link>
-        </li>
-      ))}
-    </ol>
+    // The time stands beside its card, or above it where the text is so large
+    // that the card would be a few letters wide.
+    <div className="@container">
+      <ol className="relative flex flex-col gap-3 before:absolute before:top-2 before:bottom-2 before:left-[0.6rem] before:w-px before:bg-line @[14rem]:before:left-[4.85rem]">
+        {rows.map((r) => (
+          <li key={r.key} className="relative grid grid-cols-[1.25rem_minmax(0,1fr)] items-start gap-x-2 @[14rem]:grid-cols-[4rem_1.25rem_minmax(0,1fr)]">
+            <span className="col-start-2 row-start-1 pt-3 pb-1 text-xs whitespace-nowrap text-ink-3 tabular-nums @[14rem]:col-start-1 @[14rem]:pb-0 @[14rem]:text-right">{clock(r.at)}</span>
+            <span className="z-10 col-start-1 row-start-1 mt-3.5 grid @[14rem]:col-start-2 place-items-center rounded-full bg-ground py-0.5">
+              <StitchGlyph kind={r.kind} />
+            </span>
+            <Link
+              to={r.href}
+              className={`col-start-2 flex min-w-0 flex-col gap-1 rounded-card @[14rem]:col-start-3 @[14rem]:row-start-1 border px-3.5 py-2.5 ${
+                r.knot ? "border-mari bg-mari-soft" : "border-line bg-surface hover:bg-surface-2"
+              }`}
+            >
+              <span className="font-bold text-ink">{r.title}</span>
+              <span className={`text-sm ${r.knot ? "font-bold text-mari-ink" : "text-ink-2"}`}>{r.summary}</span>
+              {r.span && <span className="text-xs text-ink-3 tabular-nums">{r.span}</span>}
+              {r.lane && r.lane.machine && (
+                <span className="text-xs text-ink-3">
+                  {r.lane.label} on {r.lane.machine}
+                </span>
+              )}
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }

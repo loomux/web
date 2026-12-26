@@ -72,9 +72,43 @@ describe("api", () => {
       new Response("not json", { status: 500, statusText: "Server Error" }),
     );
 
-    await expect(api.getVersion()).rejects.toMatchObject(
-      new ApiError(500, "Server Error"),
-    );
+    await expect(api.getVersion()).rejects.toMatchObject({ status: 500, message: "Server Error" });
+  });
+
+  // A proxy answers for a Loomux that's down, in HTML; over HTTP/2 there's
+  // no status text either.
+  it.each([502, 503, 504])("says Loomux isn't answering for a proxy's %i", async (status) => {
+    globalThis.fetch = vi.fn().mockResolvedValue(new Response("<h1>Bad Gateway</h1>", { status, statusText: "Bad Gateway" }));
+    await expect(api.getVersion()).rejects.toMatchObject({ status, message: `Loomux isn't answering (HTTP ${status})` });
+  });
+
+  it("tells a proxy's answer from Loomux's own", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValueOnce(new Response("<h1>down</h1>", { status: 503 })).mockResolvedValueOnce(new Response(JSON.stringify({ error: "no master key" }), { status: 503 }));
+    await expect(api.getVersion()).rejects.toMatchObject({ status: 503, fromLoomux: false });
+    await expect(api.getVersion()).rejects.toMatchObject({ status: 503, fromLoomux: true });
+  });
+
+  it("names the status when there's no text for it", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue(new Response("", { status: 500 }));
+    await expect(api.getVersion()).rejects.toMatchObject({ status: 500, message: "HTTP 500" });
+  });
+
+  it("says Loomux can't be reached instead of the browser's words", async () => {
+    globalThis.fetch = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    const err = await api.getVersion().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(TypeError);
+    expect((err as Error).message).toBe("Loomux can't be reached");
+  });
+
+  it("says whether Loomux answers right now", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValueOnce(new Response("{}", { status: 200 })).mockResolvedValueOnce(new Response("", { status: 502 })).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    expect([await api.reachable(), await api.reachable(), await api.reachable()]).toEqual([true, false, false]);
+  });
+
+  it("leaves a cancelled request alone", async () => {
+    const aborted = new DOMException("aborted", "AbortError");
+    globalThis.fetch = vi.fn().mockRejectedValue(aborted);
+    await expect(api.getVersion()).rejects.toBe(aborted);
   });
 
   it("sends the Authorization header for token-scoped calls", async () => {
@@ -170,6 +204,7 @@ describe("api", () => {
     ["getAttachInfo", () => api.getAttachInfo("t", "task1"), "GET", "/api/v1/tasks/task1/attach-info"],
     ["releaseTask", () => api.releaseTask("t", "task1"), "POST", "/api/v1/tasks/task1/release"],
     ["getVersion", () => api.getVersion(), "GET", "/api/v1/version"],
+    ["reachable", () => api.reachable(), "GET", "/api/v1/version"],
     [
       "listWaits",
       () => api.listWaits("t", new Date("2026-12-21T22:00:00Z"), new Date("2026-12-22T22:00:00Z")),
@@ -282,7 +317,7 @@ describe("api", () => {
     expect(Object.keys(api).sort()).toEqual(
       [
         "cancelDispatch", "createCredential", "createTarget", "deleteCredential", "deleteTarget", "deleteWorkspace",
-        "dispatch", "getAttachInfo", "releaseTask", "getConversation", "getDispatch", "getVersion", "getWebVersion", "listConversations",
+        "dispatch", "getAttachInfo", "releaseTask", "getConversation", "getDispatch", "getVersion", "reachable", "getWebVersion", "listConversations",
         "listCredentials", "listTargets", "listWorkspaces", "login", "logout", "rollbackWeb", "setCredentialValue",
         "setWorkspaceStatus", "updateTarget", "updateWeb",
         "getTaskTranscript", "getConversationEvents", "listWaits", "scanHostKey", "pinHostKey", "unpinHostKey", "testTarget",

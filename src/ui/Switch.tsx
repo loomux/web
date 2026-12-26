@@ -20,7 +20,7 @@ export function Switch({
       >
         <span className="size-5 rounded-full bg-surface shadow-1 transition-transform group-data-[selected]:translate-x-4" />
       </span>
-      <span className="flex flex-col">
+      <span className="flex min-w-0 flex-col">
         <span className="font-bold text-ink">{label}</span>
         {description && <span className="text-sm text-ink-2">{description}</span>}
       </span>

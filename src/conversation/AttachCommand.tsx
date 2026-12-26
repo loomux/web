@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useApiClient } from "../lib/useApiClient";
-import { attachCommand } from "../lib/attach";
+import { attachCommand, pluginAttach } from "../lib/attach";
 import type { AttachInfoResponse } from "../lib/api";
 import { CopyText } from "../ui/CopyText";
 
@@ -36,7 +36,15 @@ export function AttachCommand({ taskId, label = "Show attach command" }: { taskI
     }
   }
 
-  if (info) return <CopyText text={attachCommand(info)} label="Attach command" />;
+  if (info) {
+    const via = pluginAttach(info)?.via;
+    return (
+      <div className="flex min-w-0 flex-col gap-1">
+        <CopyText text={attachCommand(info)} label="Attach command" />
+        {via && <p className="text-sm text-ink-3">Run it where {via} can reach this machine.</p>}
+      </div>
+    );
+  }
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <button

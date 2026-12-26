@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { Button as AriaButton } from "react-aria-components";
 import { useQueryClient } from "@tanstack/react-query";
+import { RouteErrorBoundary } from "../components/RouteErrorBoundary";
 import { VersionBanner } from "../components/VersionBanner";
 import { useAuth } from "../lib/authContext";
 import { useNeedsYouCount } from "../lib/useNeedsYouCount";
@@ -136,8 +137,12 @@ export function AppShell() {
           </div>
         )}
         <VersionBanner />
-        <main id="main" ref={mainRef} tabIndex={-1} className="min-w-0 flex-1">
-          <Outlet />
+        <main id="main" ref={mainRef} tabIndex={-1} className="relative min-w-0 flex-1">
+          {/* Here as well as around the app, so a page that fails to load leaves
+              the navigation in place. */}
+          <RouteErrorBoundary resetKey={pathname}>
+            <Outlet />
+          </RouteErrorBoundary>
         </main>
       </div>
 

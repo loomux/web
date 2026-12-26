@@ -25,7 +25,7 @@ export function HealthSummary({ target }: { target: Target }) {
         {h.reachable ? "Reachable" : "Can't be reached"}
       </span>
       {h.reachable && <span className="tabular-nums">{h.latency_ms} ms</span>}
-      {h.tmux_version && <span>tmux {h.tmux_version}</span>}
+      {h.tmux_version && <span>{tmuxName(h.tmux_version)}</span>}
       {h.disk_free_bytes != null && <span className="tabular-nums">{bytes(h.disk_free_bytes)}</span>}
       <span className="text-ink-3">checked {formatRelativeTime(h.last_probed_at)}</span>
       {h.error && <span className="basis-full text-bad">{h.error}</span>}
@@ -33,8 +33,13 @@ export function HealthSummary({ target }: { target: Target }) {
   );
 }
 
+// The server passes on what `tmux -V` printed: "tmux 3.5a".
+function tmuxName(version: string) {
+  return version.startsWith("tmux") ? version : `tmux ${version}`;
+}
+
 function testText(r: TargetTestResult) {
-  if (r.reachable) return `Reachable${r.tmux_version ? `, tmux ${r.tmux_version}` : ""}, ${r.latency_ms} ms.`;
+  if (r.reachable) return `Reachable${r.tmux_version ? `, ${tmuxName(r.tmux_version)}` : ""}, ${r.latency_ms} ms.`;
   if (r.host_key_problem) return "The machine's host key doesn't match what Loomux trusts. Check it below before connecting again.";
   return `Couldn't connect${r.error ? `: ${r.error}` : "."}`;
 }

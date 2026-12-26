@@ -258,7 +258,7 @@ export function VaultPage() {
           </p>
         </div>
         {!adding && (
-          <Button variant="primary" onPress={() => setAdding(true)}>
+          <Button variant="primary" className="max-w-full !whitespace-normal" onPress={() => setAdding(true)}>
             <Icon name="plus" />
             Add credential
           </Button>

@@ -83,4 +83,11 @@ describe("MessageContent", () => {
     expect(container.querySelector("em, h1, h2, h3")).toBeNull();
     expect(screen.getByText(/_hello_ # not a heading/)).toBeInTheDocument();
   });
+
+  it("names an agent's task-list boxes, and lets the keyboard scroll its code", () => {
+    render(<MessageContent role="assistant" text={"- [x] water\n- [ ] weed\n\n```\nnpm run build\n```"} />);
+    expect(screen.getByRole("checkbox", { name: "Done" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Not done" })).not.toBeChecked();
+    expect(screen.getByRole("group", { name: "Code" })).toHaveAttribute("tabindex", "0");
+  });
 });

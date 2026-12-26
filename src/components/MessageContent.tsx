@@ -91,13 +91,15 @@ function CodeBlock({ children }: { children: React.ReactNode }) {
   }
   return (
     <div className="group relative my-2">
-      <pre ref={ref} className="overflow-x-auto rounded-control bg-pane px-3.5 py-3 pr-16 font-mono text-sm text-pane-ink">
+      {/* Focusable, so the keyboard can scroll a long line (Safari doesn't do it by itself).
+          A group, not a region: a region is a landmark, and a chat has dozens. */}
+      <pre ref={ref} tabIndex={0} role="group" aria-label="Code" className="overflow-x-auto rounded-control bg-pane px-3.5 py-3 pr-16 font-mono text-sm text-pane-ink">
         {children}
       </pre>
       <button
         type="button"
         onClick={() => void copy()}
-        className="absolute top-1.5 right-1.5 min-h-8 rounded-md px-2 text-xs font-bold text-pane-dim hover:text-pane-ink focus-visible:text-pane-ink"
+        className="absolute top-1.5 right-1.5 min-h-8 rounded-md bg-pane px-2 text-xs font-bold text-pane-dim hover:text-pane-ink focus-visible:text-pane-ink"
       >
         {copied ? "Copied" : "Copy"}
       </button>
@@ -133,6 +135,8 @@ const components: Components = {
   // `node` is react-markdown's internal hast AST node — it must not be
   // forwarded to the DOM element (it stringifies to `[object Object]`).
   code: ({ node: _node, ...props }) => <code {...props} />,
+  // The only input Markdown makes is a task list's box, read-only.
+  input: ({ node: _node, ...props }) => <input {...props} type="checkbox" aria-label={props.checked ? "Done" : "Not done"} />,
   pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
   h1: ({ children }) => <h3 className="mt-4 mb-2 text-lg font-extrabold first:mt-0">{children}</h3>,
   h2: ({ children }) => <h3 className="mt-4 mb-2 text-lg font-extrabold first:mt-0">{children}</h3>,

@@ -40,7 +40,7 @@ export function MachineNewPage() {
     },
     onError: (err) =>
       setError(
-        err instanceof ApiError && (err.status === 503 || err.status === 501) && values.ssh_access === "managed"
+        err instanceof ApiError && err.fromLoomux && (err.status === 503 || err.status === 501) && values.ssh_access === "managed"
           ? `This server can't keep a key for the machine (${err.message}). Choose "The server's SSH config" instead.`
           : err instanceof Error
             ? err.message
@@ -75,7 +75,7 @@ export function MachineNewPage() {
             {error}
           </p>
         )}
-        <div className="flex gap-3 pb-8">
+        <div className="flex flex-wrap gap-3 pb-8">
           <Button
             type="submit"
             variant="primary"

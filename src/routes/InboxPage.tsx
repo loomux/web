@@ -12,7 +12,7 @@ import { useListStream } from "../lib/useListStream";
 import { useNeedsYou } from "../lib/useNeedsYou";
 import { useDayWeave } from "../lib/useDayWeave";
 import { DayStrip } from "../today/DayStrip";
-import type { ConversationSummary } from "../lib/api";
+import type { ConversationSummary, Target } from "../lib/api";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/icons";
 import { StatusMark } from "../ui/StatusMark";
@@ -34,13 +34,61 @@ function ActivityRow({ c, workspace }: { c: ConversationSummary; workspace?: str
         <span className="line-clamp-2 font-bold text-ink">{c.preview || "Untitled conversation"}</span>
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-3">
           <StatusMark status={conversationStatus(c.status)} className="!text-ink-3 font-normal" />
-          {workspace && <span>{workspace}</span>}
+          {workspace && <span className="min-w-0">{workspace}</span>}
           {c.held_by && <span>Driven from {holderName(c.held_by.client_kind, c.held_by.client_label)}</span>}
           {c.watchers ? <span>{watchersLabel(c.watchers)}</span> : null}
           <span className="tabular-nums">{formatRelativeTime(c.updated_at)}</span>
         </span>
       </Link>
     </li>
+  );
+}
+
+const NEXT_STEP =
+  "mt-4 inline-flex min-h-11 items-center rounded-control border border-line px-4 font-bold text-ink hover:bg-surface-2";
+
+// A machine a first message can go to: set up and tested (servers that
+// don't say count as yes), and running if a plugin made it.
+const usable = (t: Target) => t.ready !== false && (!t.plugin || t.plugin.status === "running");
+
+// What to do first: a machine for the agents, then a first message.
+function FirstStart({ targets }: { targets: Target[] }) {
+  const machine = targets.find((t) => usable(t) && t.allow_provision !== false) ?? targets.find(usable);
+  if (targets.length === 0) {
+    return (
+      <>
+        <p className="font-bold text-ink">Start with a machine.</p>
+        <p className="mt-1 text-ink-2">Your agents need somewhere to work. Add a machine, sign an agent in there, then start a conversation.</p>
+        <Link to="/machines" className={NEXT_STEP}>
+          Go to Machines
+        </Link>
+      </>
+    );
+  }
+  if (!machine) {
+    return (
+      <>
+        <p className="font-bold text-ink">Finish setting up {targets[0].name}.</p>
+        <p className="mt-1 text-ink-2">Loomux can't use it yet. Its page says what's left to do.</p>
+        <Link to={`/machines/${targets[0].id}`} className={NEXT_STEP}>
+          Open {targets[0].name}
+        </Link>
+      </>
+    );
+  }
+  const place = machine.allow_provision === false ? `On ${machine.name}` : `In a new workspace called hello on ${machine.name}`;
+  return (
+    <>
+      <p className="font-bold text-ink">Ready for your first conversation.</p>
+      <p className="mt-1 text-ink-2">Press New conversation and say what you want done and where, for example:</p>
+      <p className="mx-auto mt-3 max-w-prose rounded-control bg-surface-2 px-3 py-2 text-ink">
+        {`${place}, create hello.txt containing "hi" and tell me what you did.`}
+      </p>
+      <p className="mt-3 text-sm text-ink-2">No agent signed in on {machine.name} yet? Do that first: open it and press Check agents and health.</p>
+      <Link to={`/machines/${machine.id}`} className={NEXT_STEP}>
+        Open {machine.name}
+      </Link>
+    </>
   );
 }
 
@@ -76,6 +124,11 @@ export function InboxPage() {
 
   const { data: list, dataUpdatedAt, isError: listFailed } = useQuery({ queryKey: ["conversations"], queryFn: apiClient.listConversations });
   const { data: workspacesData } = useQuery({ queryKey: ["workspaces"], queryFn: apiClient.listWorkspaces });
+  // Nothing has ever been asked: a first start, where the next step is
+  // worth more than "all caught up".
+  const { data: targetsData } = useQuery({ queryKey: ["targets"], queryFn: apiClient.listTargets });
+  const nothingYet = list?.conversations.length === 0;
+  const firstStart = nothingYet ? targetsData?.targets : undefined;
   const workspaceName = useMemo(() => {
     const names = new Map((workspacesData?.workspaces ?? []).map((w) => [w.id, w.name] as const));
     return (id: string | undefined) => (id ? names.get(id) : undefined);
@@ -104,7 +157,7 @@ export function InboxPage() {
 
   const count = needsYou.count;
   const summary =
-    needsYou.isLoading ? "Checking what needs you…" : count === 0 ? "Nothing needs you right now." : count === 1 ? "1 thing needs you." : `${count} things need you.`;
+    needsYou.isLoading ? "Checking what needs you…" : needsYou.error ? "Couldn't check what needs you." : count === 0 ? "Nothing needs you right now." : count === 1 ? "1 thing needs you." : `${count} things need you.`;
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-5 md:px-8 md:py-8">
@@ -115,7 +168,7 @@ export function InboxPage() {
             {summary}
           </p>
         </div>
-        <Button variant="primary" onPress={() => navigate(`/conversations/${newId()}`, { state: { fresh: true } })}>
+        <Button variant="primary" className="max-w-full !whitespace-normal" onPress={() => navigate(`/conversations/${newId()}`, { state: { fresh: true } })}>
           <Icon name="plus" />
           New conversation
         </Button>
@@ -130,7 +183,7 @@ export function InboxPage() {
       <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <section aria-labelledby="needs-you" className="flex min-w-0 flex-col gap-4">
           <h2 id="needs-you" className="flex items-center gap-2 text-lg font-extrabold text-ink">
-            Needs you <span className="font-bold text-ink-3 tabular-nums">{count}</span>
+            Needs you {!needsYou.error && <span className="font-bold text-ink-3 tabular-nums">{count}</span>}
           </h2>
 
           {needsYou.error ? (
@@ -146,10 +199,16 @@ export function InboxPage() {
             <DecisionCard key={d.key} decision={d} workspaceName={workspaceName} onAnswered={onAnswered} onSnooze={snoozeOne} />
           ))}
 
-          {!needsYou.isLoading && !needsYou.error && current.length === 0 && answered.length === 0 && (
+          {!needsYou.isLoading && !needsYou.error && current.length === 0 && answered.length === 0 && !(nothingYet && !targetsData) && (
             <div className="rounded-card border border-dashed border-line px-5 py-8 text-center">
-              <p className="font-bold text-ink">You're all caught up.</p>
-              <p className="mt-1 text-ink-2">Offers, agent questions and failed turns show up here as they happen.</p>
+              {firstStart ? (
+                <FirstStart targets={firstStart} />
+              ) : (
+                <>
+                  <p className="font-bold text-ink">You're all caught up.</p>
+                  <p className="mt-1 text-ink-2">Offers, agent questions and failed turns show up here as they happen.</p>
+                </>
+              )}
             </div>
           )}
 

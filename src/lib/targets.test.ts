@@ -168,15 +168,15 @@ describe("validateTargetRequest", () => {
   });
 
   it("requires a name", () => {
-    expect(validateTargetRequest({ ...base, name: "   " })).toBe("name is required");
+    expect(validateTargetRequest({ ...base, name: "   " })).toBe("Give the machine a name.");
   });
 
   it("requires host and user for a remote target", () => {
     expect(validateTargetRequest({ ...base, host: "" })).toBe(
-      "host and user are required for a remote target",
+      "Fill in the host and the user.",
     );
     expect(validateTargetRequest({ ...base, user: "" })).toBe(
-      "host and user are required for a remote target",
+      "Fill in the host and the user.",
     );
   });
 

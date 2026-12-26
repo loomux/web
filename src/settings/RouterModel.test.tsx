@@ -195,6 +195,21 @@ describe("RouterModel", () => {
     expect(container.innerHTML).not.toContain(KEY);
   });
 
+  it("doesn't blame the master key when a proxy answers for a Loomux that's down", async () => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "PUT") return new Response("<h1>down</h1>", { status: 503 });
+      if (String(input).includes("/audit")) return new Response(JSON.stringify({ entries: [] }), { status: 200 });
+      return new Response(JSON.stringify(settings()), { status: 200 });
+    }) as typeof fetch;
+    const { container } = renderIt();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    await userEvent.type(screen.getByLabelText("API key"), KEY);
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Loomux isn't answering");
+    expect((screen.getByLabelText("API key") as HTMLInputElement).value).toBe("");
+    expect(container.innerHTML).not.toContain(KEY);
+  });
+
   it("asks for the key again when the base URL or provider changes", async () => {
     const puts: Record<string, unknown>[] = [];
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

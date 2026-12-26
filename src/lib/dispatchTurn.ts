@@ -39,7 +39,7 @@ export function describeDispatchError(errorClass: string | undefined, error: str
     case "target_unhealthy":
       return {
         message: reason ? `The machine isn't usable right now: ${reason}.` : "The machine isn't usable right now.",
-        hint: "Fix what's wrong with it (see Targets), or ask for another machine.",
+        hint: "Open it under Machines to see what's wrong, or ask for another machine.",
         detail,
       };
     case "timeout":
@@ -98,7 +98,7 @@ export function describeDispatchError(errorClass: string | undefined, error: str
     case "login_required":
       return {
         message: "The agent needs to be signed in on that machine.",
-        hint: "Sign it in there, then retry.",
+        hint: "Open the machine under Machines, press Check agents and health, then Sign in. Then retry.",
         detail,
       };
     case "held": {

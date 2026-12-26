@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -124,6 +124,8 @@ describe("InboxPage", () => {
     globalThis.fetch = vi.fn(async () => jsonResponse({ error: "boom" }, 500)) as typeof fetch;
     renderInbox();
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load your conversations");
+    expect(screen.queryByText("Nothing needs you right now.")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Needs you" })).toBeInTheDocument();
     const activity = screen.getByRole("complementary", { name: "Activity" });
     expect(activity).not.toHaveTextContent("Nothing is running.");
     expect(activity).not.toHaveTextContent("Nothing finished in the last day.");
@@ -164,13 +166,76 @@ describe("InboxPage", () => {
   it("says when everything is answered", async () => {
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url === "/api/v1/conversations") return jsonResponse({ conversations: [] });
+      if (url === "/api/v1/conversations") return jsonResponse({ conversations: [{ conversation_id: "old", workspace_id: "", status: "completed", updated_at: iso(-3 * DAY), preview: "Long done" }] });
       if (url === "/api/v1/targets") return jsonResponse({ targets: [] });
       return jsonResponse({ workspaces: [] });
     }) as typeof fetch;
     renderInbox();
     expect(await screen.findByText("You're all caught up.")).toBeInTheDocument();
     expect(screen.getByText("Nothing needs you right now.")).toBeInTheDocument();
+  });
+
+  // A first start: nothing has happened yet, so "all caught up" would say
+  // nothing about what to do. It names the next step instead.
+  function firstStart(targets: unknown[]) {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/v1/conversations") return jsonResponse({ conversations: [] });
+      if (url === "/api/v1/targets") return jsonResponse({ targets });
+      return jsonResponse({ workspaces: [] });
+    }) as typeof fetch;
+    renderInbox();
+  }
+
+  it("sends a new user without a machine to Machines", async () => {
+    firstStart([]);
+    expect(await screen.findByText("Start with a machine.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to Machines" })).toHaveAttribute("href", "/machines");
+    expect(screen.queryByText("You're all caught up.")).not.toBeInTheDocument();
+  });
+
+  it("shows a new user with a machine what to ask for", async () => {
+    firstStart([
+      { id: "t0", name: "half-done", kind: "remote", ready: false, next_step: "pin_host_key" },
+      { id: "t1", name: "dev", kind: "local", ready: true, allow_provision: true },
+    ]);
+    expect(await screen.findByText("Ready for your first conversation.")).toBeInTheDocument();
+    expect(screen.getByText(/workspace called hello on dev/)).toBeInTheDocument();
+    expect(screen.queryByText("You're all caught up.")).not.toBeInTheDocument();
+  });
+
+  it("sends a new user to a machine that isn't usable yet, instead of saying it's ready", async () => {
+    firstStart([{ id: "t0", name: "half-done", kind: "remote", ready: false, next_step: "pin_host_key" }]);
+    expect(await screen.findByText("Finish setting up half-done.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open half-done" })).toHaveAttribute("href", "/machines/t0");
+    expect(screen.queryByText("Ready for your first conversation.")).not.toBeInTheDocument();
+  });
+
+  it("doesn't promise a new workspace on a machine that takes none", async () => {
+    firstStart([{ id: "t1", name: "dev", kind: "local", ready: true, allow_provision: false }]);
+    expect(await screen.findByText("Ready for your first conversation.")).toBeInTheDocument();
+    expect(screen.queryByText(/new workspace/)).not.toBeInTheDocument();
+    expect(screen.getByText(/On dev, /)).toBeInTheDocument();
+  });
+
+  it("doesn't say all caught up while it's still finding out whether there's a machine", async () => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === "/api/v1/targets") return new Promise<Response>(() => {});
+      return jsonResponse({ conversations: [], workspaces: [] });
+    }) as typeof fetch;
+    renderInbox();
+    expect(await screen.findByText("Nothing needs you right now.")).toBeInTheDocument();
+    expect(screen.queryByText("You're all caught up.")).not.toBeInTheDocument();
+  });
+
+  it("doesn't say all caught up on a first start when it couldn't load the machines", async () => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) =>
+      String(input) === "/api/v1/targets" ? jsonResponse({ error: "boom" }, 500) : jsonResponse({ conversations: [], workspaces: [] }),
+    ) as typeof fetch;
+    renderInbox();
+    expect(await screen.findByText("Nothing needs you right now.")).toBeInTheDocument();
+    await act(async () => void (await new Promise((r) => setTimeout(r, 50))));
+    expect(screen.queryByText("You're all caught up.")).not.toBeInTheDocument();
   });
 
   // LOOM-274: a list row names who drives it from a terminal (held_by,

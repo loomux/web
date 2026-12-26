@@ -171,7 +171,7 @@ function SignInPanel({
     <div
       role="group"
       aria-label={`Signing in ${agent.agent_type}`}
-      className="flex basis-full flex-col gap-3 rounded-control border border-line p-3"
+      className="flex min-w-0 basis-full flex-col gap-3 rounded-control border border-line p-3"
     >
       {!finished && (
         <>
